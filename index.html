@@ -1,0 +1,2917 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPS — Gamified Physical Simulation | Listrik Dinamis Kelas IX MTs. N 1 Boalemo</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            cyber: {
+              bg: '#0b1120',
+              card: '#111827',
+              cyan: '#06b6d4',
+              amber: '#f59e0b',
+              emerald: '#10b981',
+              rose: '#f43f5e'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      background-color: #0b1120;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      scroll-behavior: smooth;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65);
+    }
+    .neon-cyan {
+      box-shadow: 0 0 20px rgba(6, 182, 212, 0.25);
+    }
+    .neon-amber {
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.22);
+    }
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.6); border-color: #f43f5e; }
+      50% { box-shadow: 0 0 24px 4px rgba(244, 63, 94, 0.45); border-color: #fda4af; }
+    }
+    .alarm-flash {
+      animation: alarmPulse 1s ease-in-out infinite;
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow {
+      animation: floatSlow 3.5s ease-in-out infinite;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0b1120; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #06b6d4; }
+  </style>
+</head>
+<body class="min-h-screen relative selection:bg-cyan-500/30 selection:text-cyan-200">
+  <!-- Background Interactive Electron Canvas -->
+  <canvas id="bg-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0 opacity-60"></canvas>
+
+  <!-- Main App Container -->
+  <div id="app" class="relative z-10 min-h-screen flex flex-col"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-[90vw] pointer-events-none"></div>
+
+  <!-- Modal Container -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"></div>
+
+  <script>
+    /*************************************************************************
+     * 1. WEB AUDIO API — SYNTHESIZED SOUND EFFECTS (NO EXTERNAL AUDIO FILES)
+     *************************************************************************/
+    const AudioFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) this.ctx = new AudioContextClass();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playTone(freq, duration, type = 'sine', gainVal = 0.12, delay = 0) {
+        if (this.muted) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) { /* Ignore audio errors */ }
+      },
+      click() { this.playTone(620, 0.06, 'sine', 0.08); },
+      success() {
+        this.playTone(523.25, 0.12, 'triangle', 0.12, 0);
+        this.playTone(659.25, 0.18, 'triangle', 0.12, 0.1);
+      },
+      levelUp() {
+        this.playTone(523.25, 0.12, 'triangle', 0.14, 0);
+        this.playTone(659.25, 0.12, 'triangle', 0.14, 0.1);
+        this.playTone(783.99, 0.14, 'triangle', 0.14, 0.2);
+        this.playTone(1046.5, 0.28, 'triangle', 0.15, 0.32);
+      },
+      alarm() {
+        this.playTone(320, 0.16, 'sawtooth', 0.12, 0);
+        this.playTone(240, 0.18, 'sawtooth', 0.12, 0.18);
+        this.playTone(320, 0.18, 'sawtooth', 0.12, 0.38);
+      },
+      toggleMute() {
+        this.muted = !this.muted;
+        if (!this.muted) this.click();
+        App.render();
+      }
+    };
+
+    /*************************************************************************
+     * 2. UI HELPERS (TOAST & MODAL — ZERO alert()/confirm())
+     *************************************************************************/
+    const UI = {
+      toast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const colors = {
+          success: 'bg-emerald-950/95 border-emerald-500 text-emerald-100',
+          error: 'bg-rose-950/95 border-rose-500 text-rose-100',
+          warning: 'bg-amber-950/95 border-amber-500 text-amber-100',
+          info: 'bg-slate-900/95 border-cyan-500 text-cyan-100'
+        };
+        const icons = { success: '✅', error: '🚨', warning: '⚠️', info: '⚡' };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto flex items-start gap-2.5 p-3.5 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+        el.innerHTML = `<span class="text-base leading-none">${icons[type] || '⚡'}</span><div class="flex-1 leading-snug">${message}</div>`;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateX(20px)';
+          setTimeout(() => el.remove(), 300);
+        }, 3600);
+      },
+      modal(title, bodyHtml, icon = '⚠️', isAlarm = false) {
+        const root = document.getElementById('modal-root');
+        if (!root) return;
+        root.classList.remove('hidden');
+        root.classList.add('flex');
+        root.innerHTML = `
+          <div class="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 ${isAlarm ? 'alarm-flash' : 'border-cyan-500/40'}">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl ${isAlarm ? 'bg-rose-500/20 text-rose-300' : 'bg-cyan-500/20 text-cyan-300'}">${icon}</div>
+              <h3 class="font-display text-lg font-bold text-white">${title}</h3>
+            </div>
+            <div class="text-sm text-slate-300 leading-relaxed">${bodyHtml}</div>
+            <div class="flex justify-end pt-2">
+              <button onclick="UI.closeModal()" class="px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">Mengerti</button>
+            </div>
+          </div>
+        `;
+      },
+      closeModal() {
+        AudioFX.click();
+        const root = document.getElementById('modal-root');
+        if (!root) return;
+        root.classList.add('hidden');
+        root.classList.remove('flex');
+        root.innerHTML = '';
+      }
+    };
+
+    /*************************************************************************
+     * 3. CUSTOM LOGO SVG & STIMULUS SVG LIBRARY
+     *************************************************************************/
+    const LOGO_SVG = `
+      <svg viewBox="0 0 64 64" class="w-10 h-10 shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="64" height="64" rx="16" fill="url(#gpsGrad)"/>
+        <ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(35 32 32)" stroke="#38BDF8" stroke-width="2.2" opacity="0.85"/>
+        <ellipse cx="32" cy="32" rx="22" ry="9" transform="rotate(-35 32 32)" stroke="#10B981" stroke-width="2.2" opacity="0.85"/>
+        <circle cx="15" cy="20" r="3" fill="#06B6D4"/>
+        <circle cx="49" cy="44" r="3" fill="#10B981"/>
+        <path d="M35 12L21 34H31L28 52L43 29H33L35 12Z" fill="#F59E0B" stroke="#FEF3C7" stroke-width="1.5" stroke-linejoin="round"/>
+        <defs>
+          <linearGradient id="gpsGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#0F172A"/>
+            <stop offset="1" stop-color="#1E293B"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    `;
+
+    const StimulusSVG = {
+      m1_circuit: `
+        <svg viewBox="0 0 360 150" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <rect x="45" y="25" width="270" height="100" rx="12" fill="none" stroke="#38BDF8" stroke-width="3"/>
+          <rect x="28" y="55" width="34" height="40" fill="#0B1120"/>
+          <line x1="32" y1="65" x2="58" y2="65" stroke="#F43F5E" stroke-width="4"/>
+          <line x1="38" y1="82" x2="52" y2="82" stroke="#06B6D4" stroke-width="4"/>
+          <text x="12" y="68" fill="#F43F5E" font-size="12" font-weight="bold">+</text>
+          <text x="14" y="87" fill="#06B6D4" font-size="14" font-weight="bold">-</text>
+          <text x="20" y="112" fill="#F59E0B" font-size="10" font-weight="bold">9 V</text>
+          <circle cx="180" cy="25" r="16" fill="#0B1120" stroke="#F59E0B" stroke-width="3"/>
+          <path d="M170 25 Q180 12 190 25" fill="none" stroke="#F59E0B" stroke-width="2"/>
+          <text x="152" y="54" fill="#FDE68A" font-size="10" font-weight="bold">Lampu (10 Ω)</text>
+          <circle cx="110" cy="25" r="12" fill="#0F172A" stroke="#10B981" stroke-width="2"/>
+          <text x="103" y="29" fill="#10B981" font-size="10" font-weight="bold">A1</text>
+          <circle cx="250" cy="25" r="12" fill="#0F172A" stroke="#10B981" stroke-width="2"/>
+          <text x="243" y="29" fill="#10B981" font-size="10" font-weight="bold">A2</text>
+          <circle cx="155" cy="125" r="4" fill="#F8FAFC"/>
+          <circle cx="205" cy="125" r="4" fill="#F8FAFC"/>
+          <line x1="155" y1="125" x2="205" y2="125" stroke="#10B981" stroke-width="3"/>
+          <text x="148" y="143" fill="#94A3B8" font-size="10">Saklar Tertutup</text>
+          <text x="130" y="108" fill="#06B6D4" font-size="10" font-weight="bold">← Aliran Elektron (e⁻)</text>
+        </svg>`,
+      m1_wires: `
+        <svg viewBox="0 0 360 120" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <text x="15" y="22" fill="#F8FAFC" font-size="11" font-weight="bold">Kawat P (Tembaga, L = 2 m, A = 4 mm²)</text>
+          <rect x="15" y="30" width="160" height="22" rx="6" fill="#F59E0B" opacity="0.85"/>
+          <text x="185" y="45" fill="#FDE68A" font-size="10">Pendek &amp; Tebal</text>
+          <text x="15" y="75" fill="#F8FAFC" font-size="11" font-weight="bold">Kawat Q (Tembaga, L = 4 m, A = 1 mm²)</text>
+          <rect x="15" y="85" width="320" height="8" rx="4" fill="#06B6D4" opacity="0.85"/>
+          <text x="15" y="108" fill="#67E8F9" font-size="10">Panjang &amp; Tipis</text>
+        </svg>`,
+      m1_graph_qt: `
+        <svg viewBox="0 0 320 155" class="w-full max-w-sm mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="45" y1="125" x2="295" y2="125" stroke="#94A3B8" stroke-width="2"/>
+          <line x1="45" y1="125" x2="45" y2="15" stroke="#94A3B8" stroke-width="2"/>
+          <text x="10" y="25" fill="#F8FAFC" font-size="10" font-weight="bold">Q (C)</text>
+          <text x="265" y="143" fill="#F8FAFC" font-size="10" font-weight="bold">t (s)</text>
+          <line x1="45" y1="125" x2="205" y2="25" stroke="#06B6D4" stroke-width="3"/>
+          <circle cx="125" cy="75" r="3.5" fill="#06B6D4"/>
+          <text x="210" y="30" fill="#06B6D4" font-size="10" font-weight="bold">Kawat X (60 C; 10 s)</text>
+          <line x1="45" y1="125" x2="265" y2="75" stroke="#F59E0B" stroke-width="3"/>
+          <text x="195" y="95" fill="#F59E0B" font-size="10" font-weight="bold">Kawat Y (30 C; 15 s)</text>
+          <text x="38" y="138" fill="#94A3B8" font-size="9">0</text>
+        </svg>`,
+      m2_graph_vi: `
+        <svg viewBox="0 0 320 160" class="w-full max-w-sm mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="45" y1="130" x2="290" y2="130" stroke="#94A3B8" stroke-width="2"/>
+          <line x1="45" y1="130" x2="45" y2="15" stroke="#94A3B8" stroke-width="2"/>
+          <text x="12" y="25" fill="#F8FAFC" font-size="10" font-weight="bold">V (V)</text>
+          <text x="265" y="148" fill="#F8FAFC" font-size="10" font-weight="bold">I (A)</text>
+          <line x1="45" y1="130" x2="175" y2="30" stroke="#F43F5E" stroke-width="3"/>
+          <circle cx="175" cy="30" r="4" fill="#F43F5E"/>
+          <text x="182" y="34" fill="#FDA4AF" font-size="10" font-weight="bold">Resistor A (2 A, 12 V)</text>
+          <line x1="45" y1="130" x2="255" y2="65" stroke="#10B981" stroke-width="3"/>
+          <circle cx="255" cy="65" r="4" fill="#10B981"/>
+          <text x="190" y="83" fill="#6EE7B7" font-size="10" font-weight="bold">Resistor B (4 A, 12 V)</text>
+        </svg>`,
+      m2_graph_ir: `
+        <svg viewBox="0 0 320 155" class="w-full max-w-sm mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="45" y1="125" x2="290" y2="125" stroke="#94A3B8" stroke-width="2"/>
+          <line x1="45" y1="125" x2="45" y2="15" stroke="#94A3B8" stroke-width="2"/>
+          <text x="12" y="25" fill="#F8FAFC" font-size="10" font-weight="bold">I (A)</text>
+          <text x="262" y="143" fill="#F8FAFC" font-size="10" font-weight="bold">R (Ω)</text>
+          <path d="M 70 25 Q 115 95 270 112" fill="none" stroke="#06B6D4" stroke-width="3"/>
+          <circle cx="88" cy="52" r="4" fill="#F59E0B"/>
+          <text x="96" y="50" fill="#FDE68A" font-size="10">Titik P (R=3Ω, I=4A)</text>
+          <circle cx="190" cy="103" r="4" fill="#10B981"/>
+          <text x="175" y="94" fill="#6EE7B7" font-size="10">Titik Q (R=12Ω, I=?)</text>
+        </svg>`,
+      m2_meter: `
+        <svg viewBox="0 0 340 140" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <rect x="50" y="30" width="240" height="80" rx="10" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+          <rect x="135" y="18" width="70" height="24" rx="4" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+          <text x="152" y="34" fill="#FDE68A" font-size="11" font-weight="bold">R = 8 Ω</text>
+          <path d="M120 30 L120 75 L220 75 L220 30" fill="none" stroke="#10B981" stroke-width="2" stroke-dasharray="4 3"/>
+          <circle cx="170" cy="75" r="14" fill="#0F172A" stroke="#10B981" stroke-width="2"/>
+          <text x="155" y="79" fill="#10B981" font-size="10" font-weight="bold">24 V</text>
+          <circle cx="50" cy="70" r="14" fill="#0F172A" stroke="#F43F5E" stroke-width="2"/>
+          <text x="45" y="74" fill="#F43F5E" font-size="11" font-weight="bold">A</text>
+          <text x="135" y="125" fill="#94A3B8" font-size="10">Sumber Tegangan DC</text>
+        </svg>`,
+      m3_mixed: `
+        <svg viewBox="0 0 360 150" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="30" y1="75" x2="80" y2="75" stroke="#38BDF8" stroke-width="2.5"/>
+          <rect x="80" y="63" width="55" height="24" rx="4" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+          <text x="88" y="79" fill="#FDE68A" font-size="10" font-weight="bold">R1=4Ω</text>
+          <line x1="135" y1="75" x2="175" y2="75" stroke="#38BDF8" stroke-width="2.5"/>
+          <path d="M175 75 L175 35 L205 35 M265 35 L295 35 L295 75" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+          <path d="M175 75 L175 115 L205 115 M265 115 L295 115 L295 75" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+          <rect x="205" y="23" width="60" height="24" rx="4" fill="#1E293B" stroke="#10B981" stroke-width="2"/>
+          <text x="213" y="39" fill="#6EE7B7" font-size="10" font-weight="bold">R2=6Ω</text>
+          <rect x="205" y="103" width="60" height="24" rx="4" fill="#1E293B" stroke="#10B981" stroke-width="2"/>
+          <text x="213" y="119" fill="#6EE7B7" font-size="10" font-weight="bold">R3=3Ω</text>
+          <line x1="295" y1="75" x2="335" y2="75" stroke="#38BDF8" stroke-width="2.5"/>
+          <text x="120" y="143" fill="#94A3B8" font-size="10" font-weight="bold">Tegangan Sumber V = 12 Volt</text>
+        </svg>`,
+      m3_switches: `
+        <svg viewBox="0 0 360 140" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <rect x="40" y="25" width="280" height="90" rx="8" fill="none" stroke="#38BDF8" stroke-width="2.5"/>
+          <line x1="180" y1="25" x2="180" y2="115" stroke="#38BDF8" stroke-width="2.5"/>
+          <circle cx="110" cy="25" r="13" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+          <text x="103" y="29" fill="#FDE68A" font-size="10" font-weight="bold">L1</text>
+          <circle cx="180" cy="70" r="13" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+          <text x="173" y="74" fill="#FDE68A" font-size="10" font-weight="bold">L2</text>
+          <circle cx="320" cy="70" r="13" fill="#0F172A" stroke="#F59E0B" stroke-width="2"/>
+          <text x="313" y="74" fill="#FDE68A" font-size="10" font-weight="bold">L3</text>
+          <text x="225" y="18" fill="#F43F5E" font-size="10" font-weight="bold">Saklar S (Terbuka)</text>
+          <line x1="245" y1="25" x2="275" y2="12" stroke="#F43F5E" stroke-width="3"/>
+          <text x="12" y="74" fill="#10B981" font-size="10" font-weight="bold">12V</text>
+        </svg>`,
+      m4_node: `
+        <svg viewBox="0 0 360 150" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <circle cx="180" cy="75" r="10" fill="#06B6D4"/>
+          <text x="176" y="79" fill="#0B1120" font-size="11" font-weight="bold">P</text>
+          <line x1="40" y1="35" x2="170" y2="70" stroke="#10B981" stroke-width="3"/>
+          <text x="35" y="27" fill="#6EE7B7" font-size="11" font-weight="bold">I1 = 5 A (Masuk →)</text>
+          <line x1="40" y1="115" x2="170" y2="80" stroke="#10B981" stroke-width="3"/>
+          <text x="35" y="132" fill="#6EE7B7" font-size="11" font-weight="bold">I2 = 7 A (Masuk →)</text>
+          <line x1="190" y1="70" x2="320" y2="30" stroke="#F59E0B" stroke-width="3"/>
+          <text x="235" y="25" fill="#FDE68A" font-size="11" font-weight="bold">→ I3 = 4 A</text>
+          <line x1="190" y1="75" x2="320" y2="75" stroke="#F59E0B" stroke-width="3"/>
+          <text x="235" y="70" fill="#FDE68A" font-size="11" font-weight="bold">→ I4 = 3,5 A</text>
+          <line x1="190" y1="80" x2="320" y2="120" stroke="#F43F5E" stroke-width="3"/>
+          <text x="235" y="135" fill="#FDA4AF" font-size="11" font-weight="bold">→ I5 = ?</text>
+        </svg>`,
+      m4_graph_bar: `
+        <svg viewBox="0 0 340 150" class="w-full max-w-sm mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="40" y1="120" x2="310" y2="120" stroke="#94A3B8" stroke-width="2"/>
+          <line x1="40" y1="120" x2="40" y2="15" stroke="#94A3B8" stroke-width="2"/>
+          <rect x="65" y="25" width="45" height="95" fill="#06B6D4" rx="4"/>
+          <text x="68" y="20" fill="#67E8F9" font-size="10" font-weight="bold">10 A</text>
+          <text x="63" y="135" fill="#CBD5E1" font-size="10">I_masuk</text>
+          <rect x="145" y="63" width="45" height="57" fill="#10B981" rx="4"/>
+          <text x="152" y="58" fill="#6EE7B7" font-size="10" font-weight="bold">6 A</text>
+          <text x="148" y="135" fill="#CBD5E1" font-size="10">I_cab 1</text>
+          <rect x="225" y="82" width="45" height="38" fill="#F59E0B" rx="4"/>
+          <text x="232" y="77" fill="#FDE68A" font-size="10" font-weight="bold">? A</text>
+          <text x="228" y="135" fill="#CBD5E1" font-size="10">I_cab 2</text>
+        </svg>`,
+      m5_graph_et: `
+        <svg viewBox="0 0 330 155" class="w-full max-w-sm mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <line x1="45" y1="125" x2="300" y2="125" stroke="#94A3B8" stroke-width="2"/>
+          <line x1="45" y1="125" x2="45" y2="15" stroke="#94A3B8" stroke-width="2"/>
+          <text x="8" y="24" fill="#F8FAFC" font-size="10" font-weight="bold">E (kWh)</text>
+          <text x="255" y="143" fill="#F8FAFC" font-size="10" font-weight="bold">t (jam)</text>
+          <line x1="45" y1="125" x2="245" y2="30" stroke="#F43F5E" stroke-width="3"/>
+          <text x="165" y="28" fill="#FDA4AF" font-size="10" font-weight="bold">Alat A (4 jam = 2 kWh)</text>
+          <line x1="45" y1="125" x2="275" y2="85" stroke="#10B981" stroke-width="3"/>
+          <text x="175" y="80" fill="#6EE7B7" font-size="10" font-weight="bold">Alat B (5 jam = 1 kWh)</text>
+        </svg>`,
+      m5_spec: `
+        <svg viewBox="0 0 340 120" class="w-full max-w-md mx-auto bg-slate-950 rounded-xl border border-slate-700 p-2">
+          <rect x="20" y="18" width="135" height="84" rx="10" fill="#1E293B" stroke="#F59E0B" stroke-width="2"/>
+          <text x="48" y="42" fill="#FDE68A" font-size="12" font-weight="bold">LAMPU PIJAR</text>
+          <text x="42" y="65" fill="#F8FAFC" font-size="14" font-weight="bold">60 W / 220 V</text>
+          <text x="48" y="86" fill="#94A3B8" font-size="10">Terang: 800 lm</text>
+          <rect x="185" y="18" width="135" height="84" rx="10" fill="#1E293B" stroke="#10B981" stroke-width="2"/>
+          <text x="215" y="42" fill="#6EE7B7" font-size="12" font-weight="bold">LAMPU LED</text>
+          <text x="208" y="65" fill="#F8FAFC" font-size="14" font-weight="bold">10 W / 220 V</text>
+          <text x="213" y="86" fill="#94A3B8" font-size="10">Terang: 800 lm</text>
+        </svg>`
+    };
+
+    /*************************************************************************
+     * 4. DEFAULT DATA (5 MISSIONS, 50 HOTS POST TEST, 6 FOUR-TIER, ARCS)
+     *************************************************************************/
+    const STORAGE_KEY = 'GPS_LISTRIK_DINAMIS_BOALEMO_V3';
+
+    const DEFAULT_DATA = {
+      classToken: 'BOALEMO26',
+      missions: [
+        {
+          id: 1,
+          code: 'MISI 1',
+          icon: '⚡',
+          title: 'Konsep Arus, Tegangan, dan Hambatan',
+          shortDesc: 'Pahami aliran elektron, arus listrik konvensional, beda potensial, dan hambatan kawat.',
+          passingGrade: 90,
+          pblNarrative: 'Di Lab IPA MTs. Negeri 1 Boalemo, lampu senter praktikum tidak mau menyala meskipun baterainya baru. Setelah dicek, kabel penghubungnya terputus di satu sisi dan saklarnya longgar. Sebagai Agen Listrik Junior, kamu harus menyelidiki bagaimana arus listrik mengalir, apa peran tegangan baterai, dan mengapa hambatan memengaruhi nyala lampu!',
+          theory: 'Arus listrik (I) adalah banyaknya muatan listrik yang mengalir melalui penghantar tiap detik (I = Q / t, satuan Ampere). Secara konvensional, arus listrik mengalir dari kutub positif (+) ke negatif (-), sedangkan elektron mengalir sebaliknya dari negatif (-) ke positif (+). Tegangan/Beda Potensial (V) adalah dorongan energi agar muatan mengalir (satuan Volt). Hambatan (R) adalah penghalang aliran arus pada penghantar (satuan Ohm, Ω).',
+          misconceptionAlert: 'AWAS MISKONSEPSI! Banyak siswa mengira arus listrik "habis terpakai" setelah melewati lampu. Faktanya, arus yang masuk ke lampu SAMA BESAR dengan arus yang keluar dari lampu! Yang berubah adalah energi listrik menjadi cahaya & panas.',
+          phetGuide: 'Rangkai 1 Baterai, 1 Lampu, 1 Saklar, dan Kabel di simulator PhET. Aktifkan "Tampilkan Nilai" dan bandingkan mode "Elektron" vs "Arus Konvensional".',
+          miniLab: {
+            prompt: 'Kasus PBL: Rangkaian senter di Lab IPA mati. Pilih konfigurasi yang benar agar arus mengalir aman tanpa korsleting!',
+            options: [
+              { id: 'a', label: 'Baterai 9V + Kabel Langsung tanpa Lampu/Hambatan (R = 0 Ω)', isCorrect: false, diag: 'BAHAYA KORSLETING! Tanpa hambatan (R = 0 Ω), arus melonjak sangat besar sehingga kabel terbakar. Rangkaian wajib memiliki beban/hambatan!' },
+              { id: 'b', label: 'Baterai 9V + Saklar Terbuka + Lampu 10 Ω', isCorrect: false, diag: 'MISKONSEPSI RANGKAIAN TERBUKA! Arus listrik hanya bisa mengalir pada rangkaian tertutup. Jika saklar terbuka, tidak ada jalur bagi elektron.' },
+              { id: 'c', label: 'Baterai 9V + Saklar Tertutup + Lampu 10 Ω (Rangkaian Tertutup)', isCorrect: true, diag: 'TEPAT SEKALI! Rangkaian tertutup dengan sumber tegangan (9V) dan beban (10 Ω) membuat arus 0,9 A mengalir aman dan lampu menyala terang.' }
+            ]
+          },
+          hotsExamples: [
+            {
+              question: 'Sebuah lampu dihubungkan ke baterai sehingga arus 2 A masuk ke lampu. Berapakah besar arus listrik yang keluar dari lampu tersebut kembali menuju baterai?',
+              options: ['Lebih kecil dari 2 A karena sebagian habis jadi cahaya', 'Tepat 2 A, karena muatan listrik kekal dan tidak habis terpakai', '0 A, karena seluruh arus diserap filamen lampu', 'Lebih besar dari 2 A karena dipercepat oleh panas lampu'],
+              correctIndex: 1,
+              remediation: 'Ingat! Arus listrik adalah aliran muatan yang kekal dalam satu jalur tunggal. Lampu hanya mengubah energi listrik menjadi cahaya/panas, bukan menghabiskan jumlah elektronnya. Jadi arus keluar tetap 2 A.'
+            },
+            {
+              question: 'Dua kawat tembaga A dan B memiliki panjang sama, tetapi luas penampang kawat A dua kali lebih besar dari kawat B. Kawat manakah yang memiliki hambatan lebih kecil?',
+              options: ['Kawat A karena penampangnya lebih lebar sehingga elektron lebih leluasa bergerak', 'Kawat B karena lebih tipis sehingga arusnya lebih padat', 'Sama besar karena bahannya sama-sama tembaga', 'Tidak dapat ditentukan'],
+              correctIndex: 0,
+              remediation: 'Hambatan kawat R = ρ·L/A berbanding terbalik dengan luas penampang (A). Semakin lebar/tebal kawat, semakin kecil hambatannya!'
+            }
+          ],
+          postTest: [
+            {
+              id: 'm1q1', type: 'pg', hots: 'C4', stimType: 'cerita',
+              stimContent: 'Saat praktikum di Lab IPA MTs. N 1 Boalemo, Fajar mengamati baterai 9 V yang dihubungkan ke lampu senter selama 2 menit. Alat pencatat muatan menunjukkan 240 Coulomb muatan telah mengalir melewati filamen lampu.',
+              q: 'Berdasarkan data percobaan Fajar, berapakah kuat arus listrik rata-rata yang mengalir pada senter tersebut?',
+              options: ['0,5 A', '2 A', '120 A', '480 A'],
+              answer: 1,
+              diag: 'Ingat konversi waktu! 2 menit = 120 detik. Maka I = Q / t = 240 C / 120 s = 2 A.'
+            },
+            {
+              id: 'm1q2', type: 'pg', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m1_circuit,
+              q: 'Perhatikan diagram rangkaian di atas! Jika Amperemeter A1 menunjukkan angka 0,9 A sebelum arus masuk ke lampu, berapakah angka yang ditunjukkan Amperemeter A2 setelah keluar dari lampu?',
+              options: ['Lebih kecil dari 0,9 A karena habis menjadi cahaya', 'Tepat 0,9 A karena muatan listrik kekal', '0 A karena arus berhenti di lampu', '1,8 A karena dipercepat oleh panas lampu'],
+              answer: 1,
+              diag: 'Hati-hati miskonsepsi! Arus listrik TIDAK habis terpakai di lampu. Jumlah elektron yang masuk sama dengan yang keluar, jadi A2 tetap 0,9 A.'
+            },
+            {
+              id: 'm1q3', type: 'pg', hots: 'C5', stimType: 'gambar',
+              stimContent: StimulusSVG.m1_wires,
+              q: 'Jika Kawat P dan Kawat Q dihubungkan pada baterai 12 V yang identik secara bergantian, manakah evaluasi yang paling tepat mengenai hambatan kedua kawat?',
+              options: [
+                'Kawat P memiliki hambatan jauh lebih besar daripada Kawat Q',
+                'Kawat Q memiliki hambatan lebih besar karena lebih panjang dan penampangnya lebih tipis',
+                'Hambatan keduanya sama karena sama-sama terbuat dari tembaga',
+                'Kawat Q mengalirkan arus lebih besar karena lebih panjang'
+              ],
+              answer: 1,
+              diag: 'Hambatan kawat R = ρ·L/A. Semakin panjang (L besar) dan semakin tipis (A kecil), hambatan kawat semakin besar! Maka R_Q > R_P.'
+            },
+            {
+              id: 'm1q4', type: 'pgk', hots: 'C4', stimType: 'cerita',
+              stimContent: 'Siti mencoba menyalakan lampu mini dengan 2 baterai, kabel tembaga, dan saklar. Namun lampu tetap padam saat saklar ditekan.',
+              q: 'Pilih DUA penyebab ilmiah yang paling mungkin membuat arus listrik gagal mengalir pada rangkaian Siti:',
+              options: [
+                'Salah satu ujung kabel longgar sehingga rangkaian masih terbuka',
+                'Baterai dipasang berlawanan kutub (+ bertemu +) sehingga beda potensial total 0 V',
+                'Kabel tembaga yang digunakan terlalu tebal',
+                'Elektron menolak mengalir dari kutub negatif ke positif'
+              ],
+              answer: [0, 1],
+              diag: 'Syarat mutlak arus mengalir adalah rangkaian tertutup dan adanya beda potensial (V ≠ 0). Kabel longgar atau baterai saling meniadakan (V=0) membuat arus gagal mengalir.'
+            },
+            {
+              id: 'm1q5', type: 'pgk', hots: 'C4', stimType: 'tabel',
+              stimContent: `<table class="w-full text-xs text-left border border-slate-700 rounded-lg overflow-hidden"><thead class="bg-slate-800 text-cyan-300"><tr><th class="p-2">Bahan</th><th class="p-2">Hambatan Jenis (Ω·m)</th><th class="p-2">Sifat</th></tr></thead><tbody class="divide-y divide-slate-800 bg-slate-900/60"><tr><td class="p-2">Tembaga</td><td class="p-2">1,7 × 10⁻⁸</td><td class="p-2">Konduktor</td></tr><tr><td class="p-2">Nikrom</td><td class="p-2">1,1 × 10⁻⁶</td><td class="p-2">Elemen Pemanas</td></tr><tr><td class="p-2">Karet</td><td class="p-2">1,0 × 10¹³</td><td class="p-2">Isolator</td></tr></tbody></table>`,
+              q: 'Berdasarkan tabel hambatan jenis di atas, pilih DUA kesimpulan yang tepat untuk merancang kabel setrika listrik:',
+              options: [
+                'Tembaga cocok sebagai kabel penghantar utama karena hambatan jenisnya paling kecil',
+                'Karet cocok sebagai pelapis luar kabel agar pengguna tidak tersengat listrik',
+                'Karet cocok sebagai elemen pemanas karena hambatannya paling besar',
+                'Nikrom mengalirkan arus lebih lancar daripada tembaga'
+              ],
+              answer: [0, 1],
+              diag: 'Tembaga memiliki hambatan jenis sangat kecil (mudah menghantarkan arus), sedangkan karet memiliki hambatan jenis sangat besar sehingga aman sebagai isolator pelindung.'
+            },
+            {
+              id: 'm1q6', type: 'bs', hots: 'C4', stimType: 'grafik',
+              stimContent: StimulusSVG.m1_graph_qt,
+              q: 'BENAR atau SALAH: Berdasarkan grafik Muatan (Q) terhadap Waktu (t) di atas, kuat arus pada Kawat X (6 A) tiga kali lebih besar daripada kuat arus pada Kawat Y (2 A).',
+              options: ['Benar', 'Salah'],
+              answer: 0,
+              diag: 'I_X = 60 C / 10 s = 6 A. I_Y = 30 C / 15 s = 2 A. Maka benar bahwa I_X = 3 × I_Y.'
+            },
+            {
+              id: 'm1q7', type: 'bs', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Dalam diskusi kelompok, Budi menyatakan bahwa "Arus listrik konvensional mengalir dari kutub negatif (-) ke kutub positif (+), searah dengan gerak elektron bebas di dalam kawat".',
+              q: 'BENAR atau SALAH: Pernyataan Budi tersebut tepat secara konsep fisika.',
+              options: ['Benar', 'Salah'],
+              answer: 1,
+              diag: 'SALAH! Arah aliran elektron (- ke +) BERLAWANAN dengan arah arus listrik konvensional (+ ke -).'
+            },
+            {
+              id: 'm1q8', type: 'match', hots: 'C4', stimType: 'tabel',
+              stimContent: 'Pasangkan besaran listrik dasar di sebelah kiri dengan satuan SI dan alat ukur yang tepat di sebelah kanan:',
+              q: 'Cocokkan ketiga besaran listrik berikut dengan pasangannya:',
+              pairs: [
+                { left: 'Kuat Arus Listrik (I)', answer: 'Ampere (A) - Amperemeter' },
+                { left: 'Beda Potensial (V)', answer: 'Volt (V) - Voltmeter' },
+                { left: 'Hambatan Listrik (R)', answer: 'Ohm (Ω) - Ohmmeter' }
+              ],
+              matchOptions: ['Ampere (A) - Amperemeter', 'Volt (V) - Voltmeter', 'Ohm (Ω) - Ohmmeter'],
+              diag: 'Ingat: Arus (Ampere/Amperemeter), Tegangan (Volt/Voltmeter), dan Hambatan (Ohm/Ohmmeter).'
+            },
+            {
+              id: 'm1q9', type: 'match', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Hubungkan kondisi rangkaian listrik berikut dengan fenomena fisik yang terjadi:',
+              q: 'Pasangkan kondisi rangkaian dengan dampaknya:',
+              pairs: [
+                { left: 'Saklar dalam posisi terbuka', answer: 'Arus = 0 A (Lampu padam)' },
+                { left: 'Baterai dihubungkan kabel tanpa beban (R=0)', answer: 'Korsleting / Kabel panas terbakar' },
+                { left: 'Hambatan lampu diperbesar 2x lipat', answer: 'Gerak elektron melambat & lampu redup' }
+              ],
+              matchOptions: ['Arus = 0 A (Lampu padam)', 'Korsleting / Kabel panas terbakar', 'Gerak elektron melambat & lampu redup'],
+              diag: 'Saklar terbuka memutus aliran, R=0 memicu korsleting, dan memperbesar R memperlambat laju elektron.'
+            },
+            {
+              id: 'm1q10', type: 'phet', hots: 'C6', stimType: 'grafik',
+              stimContent: 'Uji di Simulator PhET DC Circuit: Rangkai 1 Baterai (12 V) dan 1 Lampu (10 Ω). Lalu ubah hambatan lampu secara bertahap menjadi 20 Ω dan 40 Ω.',
+              q: '[Analisis Eksperimen PhET] Bagaimana pengaruh kenaikan hambatan lampu terhadap kecepatan gerak elektron dan nyala lampu pada simulator?',
+              options: [
+                'Elektron bergerak makin cepat dan nyala lampu makin terang',
+                'Elektron bergerak makin lambat dan nyala lampu makin redup',
+                'Elektron berhenti total saat hambatan 20 Ω',
+                'Kecepatan elektron tidak dipengaruhi oleh hambatan'
+              ],
+              answer: 1,
+              diag: 'Sesuai hasil simulasi PhET, memperbesar hambatan (R) memperkecil kuat arus (I), sehingga elektron bergerak lebih lambat dan lampu meredup.'
+            }
+          ]
+        },
+        {
+          id: 2,
+          code: 'MISI 2',
+          icon: '🎛️',
+          title: 'Hukum Ohm (V = I × R)',
+          shortDesc: 'Analisis hubungan tegangan, kuat arus, dan hambatan untuk memecahkan masalah rangkaian.',
+          passingGrade: 90,
+          pblNarrative: 'Lampu meja belajar milik Raka di rumah terasa terlalu redup saat digunakan membaca. Ia memiliki baterai tambahan, namun khawatir lampunya akan putus jika arusnya melebihi batas aman 1,5 A. Gunakan Hukum Ohm untuk menentukan tegangan dan hambatan yang paling pas!',
+          theory: 'Georg Simon Ohm menemukan bahwa kuat arus (I) berbanding lurus dengan tegangan (V) dan berbanding terbalik dengan hambatan (R). Rumus Segitiga Hukum Ohm: V = I × R, I = V / R, dan R = V / I. Jika tegangan diperbesar 2 kali lipat (hambatan tetap), maka kuat arus juga menjadi 2 kali lipat.',
+          misconceptionAlert: 'AWAS MISKONSEPSI! Banyak siswa mengira hambatan (R) sebuah resistor berubah-ubah ketika tegangannya diubah. Padahal untuk komponen ohmik (resistor biasa), nilai R adalah TETAP (karakteristik bahannya); yang berubah saat V dinaikkan adalah arusnya (I)!',
+          phetGuide: 'Di PhET DC Circuit, pasang 1 Baterai, 1 Resistor 10 Ω, dan 1 Amperemeter seri. Ubah tegangan baterai menjadi 5V, 10V, dan 20V. Catat nilai arus pada Amperemeter!',
+          miniLab: {
+            prompt: 'Kasus PBL: Lampu Raka memiliki hambatan tetap 10 Ω dan batas aman arus 1,5 A. Pilih baterai yang membuat lampu menyala terang namun AMAN!',
+            options: [
+              { id: 'a', label: 'Baterai 24 V (Arus I = 24/10 = 2,4 A)', isCorrect: false, diag: 'ALARM OVERLOAD! Arus 2,4 A melebihi batas aman 1,5 A. Filamen lampu akan putus terbakar!' },
+              { id: 'b', label: 'Baterai 12 V (Arus I = 12/10 = 1,2 A)', isCorrect: true, diag: 'BRILIAN! Dengan V = 12 V dan R = 10 Ω, arus yang mengalir I = 1,2 A (di bawah batas 1,5 A). Lampu menyala terang dan aman!' },
+              { id: 'c', label: 'Baterai 1,5 V (Arus I = 1,5/10 = 0,15 A)', isCorrect: false, diag: 'TERLALU REDUP! Arus 0,15 A terlalu kecil untuk menerangi meja belajar Raka secara optimal.' }
+            ]
+          },
+          hotsExamples: [
+            {
+              question: 'Sebuah resistor 20 Ω dialiri arus 0,5 A. Jika tegangan sumber dinaikkan menjadi 2 kali lipat, berapakah nilai hambatan resistor tersebut sekarang?',
+              options: ['40 Ω karena tegangannya naik 2 kali', '10 Ω karena arusnya naik 2 kali', 'Tetap 20 Ω, karena hambatan tidak bergantung pada tegangan', '0 Ω karena resistor jenuh'],
+              correctIndex: 2,
+              remediation: 'Miskonsepsi umum! Resistor memiliki hambatan tetap (20 Ω). Ketika V naik 2 kali lipat (dari 10 V ke 20 V), maka arusnya yang naik 2 kali lipat (dari 0,5 A ke 1 A), sedangkan R tetap 20 Ω.'
+            },
+            {
+              question: 'Sebuah rangkaian memiliki tegangan 18 V dan menghasilkan arus 3 A. Jika resistor diganti dengan resistor lain sehingga arusnya turun menjadi 1,5 A, berapa nilai resistor baru tersebut?',
+              options: ['6 Ω', '9 Ω', '12 Ω', '27 Ω'],
+              correctIndex: 2,
+              remediation: 'Gunakan R = V / I = 18 V / 1,5 A = 12 Ω. Arus turun setengahnya berarti hambatan naik 2 kali lipat (dari 6 Ω menjadi 12 Ω).'
+            }
+          ],
+          postTest: [
+            {
+              id: 'm2q1', type: 'pg', hots: 'C4', stimType: 'grafik',
+              stimContent: StimulusSVG.m2_graph_vi,
+              q: 'Berdasarkan grafik V terhadap I di atas, berapakah perbandingan nilai hambatan Resistor A dan Resistor B (R_A : R_B)?',
+              options: ['1 : 2', '2 : 1', '3 : 1', '1 : 1'],
+              answer: 1,
+              diag: 'R_A = V/I = 12V / 2A = 6 Ω. R_B = 12V / 4A = 3 Ω. Jadi perbandingan R_A : R_B = 6 : 3 = 2 : 1.'
+            },
+            {
+              id: 'm2q2', type: 'pg', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m2_meter,
+              q: 'Perhatikan gambar rangkaian pengukuran Hukum Ohm di atas! Jika Voltmeter menunjukkan 24 V dan hambatan R = 8 Ω, berapakah arus yang terbaca pada Amperemeter A?',
+              options: ['0,33 A', '3 A', '16 A', '192 A'],
+              answer: 1,
+              diag: 'Gunakan Hukum Ohm: I = V / R = 24 V / 8 Ω = 3 A.'
+            },
+            {
+              id: 'm2q3', type: 'pg', hots: 'C5', stimType: 'grafik',
+              stimContent: StimulusSVG.m2_graph_ir,
+              q: 'Grafik di atas menunjukkan hubungan Arus (I) terhadap Hambatan (R) pada tegangan baterai TETAP. Berapakah nilai arus (I) pada Titik Q saat R = 12 Ω?',
+              options: ['1 A', '2 A', '3 A', '4 A'],
+              answer: 0,
+              diag: 'Dari Titik P: V = I × R = 4 A × 3 Ω = 12 V (tetap). Maka pada Titik Q (R = 12 Ω): I = V / R = 12 V / 12 Ω = 1 A.'
+            },
+            {
+              id: 'm2q4', type: 'pgk', hots: 'C4', stimType: 'tabel',
+              stimContent: `<table class="w-full text-xs text-left border border-slate-700 rounded-lg overflow-hidden"><thead class="bg-slate-800 text-amber-300"><tr><th class="p-2">Percobaan</th><th class="p-2">Tegangan V (Volt)</th><th class="p-2">Arus I (Ampere)</th></tr></thead><tbody class="divide-y divide-slate-800 bg-slate-900/60"><tr><td class="p-2">1</td><td class="p-2">6 V</td><td class="p-2">0,5 A</td></tr><tr><td class="p-2">2</td><td class="p-2">12 V</td><td class="p-2">1,0 A</td></tr><tr><td class="p-2">3</td><td class="p-2">24 V</td><td class="p-2">2,0 A</td></tr></tbody></table>`,
+              q: 'Berdasarkan tabel hasil eksperimen Hukum Ohm di atas, pilih DUA kesimpulan yang benar:',
+              options: [
+                'Nilai hambatan resistor yang diuji bersifat konstan sebesar 12 Ω',
+                'Jika tegangan dinaikkan menjadi 36 V, maka arus yang mengalir adalah 3,0 A',
+                'Nilai hambatan resistor ikut membesar saat tegangan dinaikkan',
+                'Arus berbanding terbalik dengan tegangan'
+              ],
+              answer: [0, 1],
+              diag: 'Dari semua percobaan, R = V/I = 6/0,5 = 12/1 = 24/2 = 12 Ω (konstan). Maka saat V = 36 V, I = 36/12 = 3,0 A.'
+            },
+            {
+              id: 'm2q5', type: 'pgk', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Lampu LED dekorasi panggung MTs. N 1 Boalemo memiliki hambatan 15 Ω dan batas arus maksimal 0,8 A agar tidak terbakar.',
+              q: 'Pilih DUA sumber tegangan baterai yang AMAN digunakan untuk menyalakan lampu tersebut:',
+              options: [
+                'Baterai 9 V (menghasilkan arus 0,6 A)',
+                'Baterai 12 V (menghasilkan arus 0,8 A)',
+                'Baterai 15 V (menghasilkan arus 1,0 A)',
+                'Baterai 24 V (menghasilkan arus 1,6 A)'
+              ],
+              answer: [0, 1],
+              diag: 'Tegangan maksimal aman adalah V_max = I_max × R = 0,8 A × 15 Ω = 12 V. Jadi baterai 9 V dan 12 V aman digunakan.'
+            },
+            {
+              id: 'm2q6', type: 'bs', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Andi mengubah tegangan baterai dari 5 V menjadi 15 V pada sebuah resistor 10 Ω. Ia menyimpulkan bahwa hambatan resistor tersebut kini menjadi 30 Ω.',
+              q: 'BENAR atau SALAH: Kesimpulan Andi bahwa hambatan resistor ikut naik 3 kali lipat adalah benar.',
+              options: ['Benar', 'Salah'],
+              answer: 1,
+              diag: 'SALAH! Miskonsepsi klasik Hukum Ohm. Hambatan resistor ohmik TETAP 10 Ω; yang naik 3 kali lipat adalah arusnya (dari 0,5 A menjadi 1,5 A).'
+            },
+            {
+              id: 'm2q7', type: 'bs', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m2_meter,
+              q: 'BENAR atau SALAH: Untuk mengukur beda potensial pada resistor R dengan akurat, Voltmeter harus dipasang secara PARALEL terhadap resistor tersebut.',
+              options: ['Benar', 'Salah'],
+              answer: 0,
+              diag: 'BENAR! Voltmeter dipasang paralel untuk mengukur beda potensial antar dua ujung komponen, sedangkan Amperemeter dipasang seri.'
+            },
+            {
+              id: 'm2q8', type: 'match', hots: 'C4', stimType: 'tabel',
+              stimContent: 'Gunakan rumus Segitiga Hukum Ohm untuk memasangkan data rangkaian dengan hasil perhitungannya:',
+              q: 'Pasangkan data berikut dengan nilai besaran yang dicari:',
+              pairs: [
+                { left: 'I = 2 A, R = 15 Ω → Cari V', answer: '30 Volt' },
+                { left: 'V = 18 V, R = 6 Ω → Cari I', answer: '3 Ampere' },
+                { left: 'V = 20 V, I = 4 A → Cari R', answer: '5 Ohm' }
+              ],
+              matchOptions: ['30 Volt', '3 Ampere', '5 Ohm'],
+              diag: 'V = I×R = 30 V; I = V/R = 3 A; R = V/I = 5 Ω.'
+            },
+            {
+              id: 'm2q9', type: 'match', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Analisis perubahan kuat arus (I) jika variabel V atau R diubah:',
+              q: 'Pasangkan perlakuan pada rangkaian dengan perubahan arus (I):',
+              pairs: [
+                { left: 'V dinaikkan 2x, R tetap', answer: 'Arus menjadi 2x lebih besar' },
+                { left: 'V tetap, R diperbesar 2x', answer: 'Arus menjadi 1/2 kali semula' },
+                { left: 'V dinaikkan 2x, R diperbesar 2x', answer: 'Arus tetap tidak berubah' }
+              ],
+              matchOptions: ['Arus menjadi 2x lebih besar', 'Arus menjadi 1/2 kali semula', 'Arus tetap tidak berubah'],
+              diag: 'Karena I = V/R: jika V 2x -> I 2x; jika R 2x -> I 1/2x; jika keduanya 2x -> 2/2 = 1 (tetap).'
+            },
+            {
+              id: 'm2q10', type: 'phet', hots: 'C6', stimType: 'cerita',
+              stimContent: 'Uji di Simulator PhET DC Circuit: Pasang 1 Baterai 18 V, 1 Resistor 9 Ω, dan Amperemeter. Lalu ubah baterai menjadi 9 V dan Resistor menjadi 3 Ω.',
+              q: '[Analisis Eksperimen PhET] Bandingkan arus sebelum dan sesudah perubahan tersebut!',
+              options: [
+                'Arus meningkat dari 2 A menjadi 3 A',
+                'Arus menurun dari 3 A menjadi 2 A',
+                'Arus tetap 2 A',
+                'Arus menjadi 0,5 A'
+              ],
+              answer: 0,
+              diag: 'Awal: I1 = 18 V / 9 Ω = 2 A. Akhir: I2 = 9 V / 3 Ω = 3 A. Jadi arus meningkat dari 2 A menjadi 3 A!'
+            }
+          ]
+        },
+        {
+          id: 3,
+          code: 'MISI 3',
+          icon: '💡',
+          title: 'Rangkaian Seri, Paralel, & Campuran',
+          shortDesc: 'Bandingkan nyala lampu, hambatan pengganti, dan keunggulan rangkaian seri vs paralel.',
+          passingGrade: 90,
+          pblNarrative: 'Ruang kelas IX-A MTs. Negeri 1 Boalemo akan dipasang 3 buah lampu LED. Tukang listrik bertanya: sebaiknya dipasang SERI atau PARALEL agar jika 1 lampu rusak, lampu lainnya tetap menyala terang? Buktikan pilihanmu secara ilmiah!',
+          theory: 'Pada RANGKAIAN SERI (satu jalur): arus sama di semua titik (I_tot = I1 = I2), tegangan terbagi (V_tot = V1 + V2), dan hambatan total R_s = R1 + R2 + ... Jika 1 lampu mati, semua mati. Pada RANGKAIAN PARALEL (bercabang): tegangan sama di tiap cabang (V_tot = V1 = V2), arus terbagi, dan 1/R_p = 1/R1 + 1/R2 + ... Jika 1 lampu mati, lampu lain tetap menyala terang!',
+          misconceptionAlert: 'AWAS MISKONSEPSI! Banyak siswa mengira menambah resistor secara PARALEL akan memperbesar hambatan total. SALAH! Menambah cabang paralel justru MEMPERKECIL hambatan total (seperti membuka gerbang tol tambahan sehingga arus kendaraan makin lancar).',
+          phetGuide: 'Buat 2 rangkaian terpisah di PhET: satu rangkaian 2 lampu SERI, dan satu lagi 2 lampu PARALEL dengan baterai sama (12V). Coba putuskan 1 lampu di masing-masing rangkaian dan amati!',
+          miniLab: {
+            prompt: 'Kasus PBL: Pilih desain instalasi 3 lampu untuk Ruang Kelas IX-A agar efisien, terang maksimal, dan tetap menyala walau 1 lampu putus!',
+            options: [
+              { id: 'a', label: 'Susunan SERI (Semua lampu dalam 1 kabel lurus)', isCorrect: false, diag: 'MISKONSEPSI INSTALASI! Jika disusun seri, tegangan terbagi sehingga lampu redup, dan jika 1 lampu putus, seluruh kelas langsung gelap gulita!' },
+              { id: 'b', label: 'Susunan PARALEL (Tiap lampu punya cabang sendiri ke sumber)', isCorrect: true, diag: 'SEMPURNA! Pada rangkaian paralel, tiap lampu menerima tegangan penuh yang sama sehingga menyala terang, dan jika 1 lampu rusak, lampu lain tetap menyala!' }
+            ]
+          },
+          hotsExamples: [
+            {
+              question: 'Dua resistor masing-masing 6 Ω dan 3 Ω disusun secara PARALEL. Berapakah hambatan penggantinya?',
+              options: ['9 Ω', '4,5 Ω', '2 Ω', '1,5 Ω'],
+              correctIndex: 2,
+              remediation: 'Hati-hati! 9 Ω adalah untuk seri. Untuk paralel: 1/Rp = 1/6 + 1/3 = 1/6 + 2/6 = 3/6. Jangan lupa dibalik! Rp = 6/3 = 2 Ω. Ingat: Rp selalu lebih kecil dari hambatan terkecilnya!'
+            },
+            {
+              question: 'Mengapa lampu hias pohon yang disusun seri langsung padam semua jika satu bohlam dicabut?',
+              options: ['Karena tegangan baterai langsung habis', 'Karena jalur arus hanya satu sehingga rangkaian menjadi terbuka total', 'Karena hambatan total menjadi nol', 'Karena elektron berbalik arah'],
+              correctIndex: 1,
+              remediation: 'Pada rangkaian seri hanya ada satu lintasan tertutup. Jika satu komponen putus, seluruh lintasan terbuka sehingga arus = 0 A.'
+            }
+          ],
+          postTest: [
+            {
+              id: 'm3q1', type: 'pg', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m3_mixed,
+              q: 'Perhatikan rangkaian campuran di atas! Berapakah besar hambatan pengganti total (R_total) dan kuat arus utama (I_total) rangkaian tersebut?',
+              options: ['R_total = 13 Ω dan I_total = 0,92 A', 'R_total = 6 Ω dan I_total = 2 A', 'R_total = 4 Ω dan I_total = 3 A', 'R_total = 2 Ω dan I_total = 6 A'],
+              answer: 1,
+              diag: 'Hitung paralel dulu: 1/Rp = 1/6 + 1/3 = 3/6 → Rp = 2 Ω. Lalu seri dengan R1: R_total = 4 + 2 = 6 Ω. Maka I_total = V / R_total = 12 V / 6 Ω = 2 A.'
+            },
+            {
+              id: 'm3q2', type: 'pg', hots: 'C5', stimType: 'gambar',
+              stimContent: StimulusSVG.m3_switches,
+              q: 'Perhatikan gambar 3 lampu dengan Saklar S dalam kondisi TERBUKA di atas. Lampu manakah yang tetap MENYALA?',
+              options: ['Hanya L1 yang menyala', 'L1 dan L2 menyala, sedangkan L3 padam', 'Semua lampu padam', 'L2 dan L3 menyala, L1 padam'],
+              answer: 1,
+              diag: 'Karena Saklar S terbuka memutus jalur menuju L3, arus tetap bisa mengalir melalui loop tertutup baterai → L1 → L2 → baterai. Jadi L1 dan L2 tetap menyala!'
+            },
+            {
+              id: 'm3q3', type: 'pg', hots: 'C4', stimType: 'cerita',
+              stimContent: 'Seorang siswa memiliki 3 buah resistor identik masing-masing 12 Ω. Ia ingin menghasilkan hambatan pengganti sebesar 4 Ω untuk memperbaiki radio praktikum.',
+              q: 'Bagaimanakah cara merangkai ketiga resistor 12 Ω tersebut agar menghasilkan tepat 4 Ω?',
+              options: [
+                'Merangkai ketiganya secara SERI',
+                'Merangkai ketiganya secara PARALEL',
+                '2 resistor seri lalu diparalelkan dengan 1 resistor',
+                '2 resistor paralel lalu diserikan dengan 1 resistor'
+              ],
+              answer: 1,
+              diag: 'Jika 3 resistor 12 Ω disusun paralel: 1/Rp = 1/12 + 1/12 + 1/12 = 3/12 → Rp = 12/3 = 4 Ω.'
+            },
+            {
+              id: 'm3q4', type: 'pgk', hots: 'C4', stimType: 'tabel',
+              stimContent: `<table class="w-full text-xs text-left border border-slate-700 rounded-lg overflow-hidden"><thead class="bg-slate-800 text-cyan-300"><tr><th class="p-2">Susunan (2 Lampu 10Ω, V=12V)</th><th class="p-2">R_total</th><th class="p-2">Tegangan tiap Lampu</th></tr></thead><tbody class="divide-y divide-slate-800 bg-slate-900/60"><tr><td class="p-2 font-bold">Susunan X (Seri)</td><td class="p-2">20 Ω</td><td class="p-2">6 V</td></tr><tr><td class="p-2 font-bold">Susunan Y (Paralel)</td><td class="p-2">5 Ω</td><td class="p-2">12 V</td></tr></tbody></table>`,
+              q: 'Berdasarkan tabel perbandingan di atas, pilih DUA pernyataan yang benar:',
+              options: [
+                'Lampu pada Susunan Y menyala lebih terang karena mendapat tegangan penuh 12 V',
+                'Baterai pada Susunan Y lebih cepat habis karena arus totalnya lebih besar (2,4 A vs 0,6 A)',
+                'Hambatan total Susunan Y lebih besar daripada Susunan X',
+                'Pada Susunan X, jika 1 lampu dilepas maka lampu lain makin terang'
+              ],
+              answer: [0, 1],
+              diag: 'Pada paralel (Y), tiap lampu dapat 12 V (lebih terang) namun arus total I = 12/5 = 2,4 A sehingga baterai lebih cepat habis dibanding seri (0,6 A).'
+            },
+            {
+              id: 'm3q5', type: 'pgk', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Instalasi listrik di gedung MTs. Negeri 1 Boalemo menyuplai puluhan lampu, kipas angin, dan proyektor di berbagai ruang kelas.',
+              q: 'Pilih DUA alasan utama mengapa instalasi sekolah wajib menggunakan rangkaian PARALEL:',
+              options: [
+                'Setiap alat listrik menerima tegangan kerja yang sama (220 V)',
+                'Mematikan lampu di kelas IX-A tidak memadamkan proyektor di kelas IX-B',
+                'Menghemat panjang kabel karena hanya butuh satu jalur lurus',
+                'Memperbesar hambatan total seluruh gedung'
+              ],
+              answer: [0, 1],
+              diag: 'Keunggulan utama paralel untuk gedung/rumah adalah tegangan seragam (220 V) dan saklar independen antar ruangan.'
+            },
+            {
+              id: 'm3q6', type: 'bs', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Rina menambahkan satu buah resistor 6 Ω secara PARALEL ke rangkaian yang sudah memiliki resistor 6 Ω. Ia menduga hambatan totalnya kini menjadi 12 Ω.',
+              q: 'BENAR atau SALAH: Dugaan Rina bahwa hambatan total menjadi 12 Ω adalah benar.',
+              options: ['Benar', 'Salah'],
+              answer: 1,
+              diag: 'SALAH! Menambah cabang paralel justru MEMPERKECIL hambatan total! 1/Rp = 1/6 + 1/6 = 2/6 → Rp = 3 Ω (bukan 12 Ω).'
+            },
+            {
+              id: 'm3q7', type: 'bs', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m3_mixed,
+              q: 'BENAR atau SALAH: Pada gambar rangkaian campuran di atas, besar kuat arus yang melewati R1 (4 Ω) sama dengan jumlah arus yang melewati R2 dan R3.',
+              options: ['Benar', 'Salah'],
+              answer: 0,
+              diag: 'BENAR! R1 berada di jalur utama (seri dengan sumber), sehingga seluruh arus utama melewatinya sebelum terbagi ke cabang paralel R2 dan R3.'
+            },
+            {
+              id: 'm3q8', type: 'match', hots: 'C4', stimType: 'tabel',
+              stimContent: 'Pasangkan susunan resistor berikut dengan nilai hambatan penggantinya:',
+              q: 'Cocokkan kombinasi resistor dengan hasil R_total:',
+              pairs: [
+                { left: 'Seri: 4 Ω dan 6 Ω', answer: '10 Ω' },
+                { left: 'Paralel: 6 Ω dan 6 Ω', answer: '3 Ω' },
+                { left: 'Paralel: 12 Ω dan 4 Ω', answer: '3 Ω (12×4 / 16)' }
+              ],
+              matchOptions: ['10 Ω', '3 Ω', '3 Ω (12×4 / 16)'],
+              diag: 'Seri: 4+6=10 Ω. Paralel 6 & 6 = 3 Ω. Paralel 12 & 4 = (12×4)/(12+4) = 48/16 = 3 Ω.'
+            },
+            {
+              id: 'm3q9', type: 'match', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Pasangkan sifat kelistrikan berikut dengan jenis rangkaiannya:',
+              q: 'Cocokkan ciri khas berikut:',
+              pairs: [
+                { left: 'Arus sama di semua komponen, tegangan terbagi', answer: 'Rangkaian Seri' },
+                { left: 'Tegangan sama di semua cabang, arus terbagi', answer: 'Rangkaian Paralel' },
+                { left: 'Gabungan jalur utama seri dan cabang paralel', answer: 'Rangkaian Campuran' }
+              ],
+              matchOptions: ['Rangkaian Seri', 'Rangkaian Paralel', 'Rangkaian Campuran'],
+              diag: 'Seri = pembagi tegangan (I sama); Paralel = pembagi arus (V sama); Campuran = kombinasi keduanya.'
+            },
+            {
+              id: 'm3q10', type: 'phet', hots: 'C6', stimType: 'grafik',
+              stimContent: 'Uji di Simulator PhET: Buat rangkaian paralel 2 lampu identik (10 Ω) dengan baterai 12 V. Kemudian tambahkan lampu ke-3 (10 Ω) secara paralel pula.',
+              q: '[Analisis Eksperimen PhET] Apa yang terjadi pada terang nyala Lampu 1 & 2 serta arus total keluar baterai saat Lampu 3 ditambahkan secara paralel?',
+              options: [
+                'Lampu 1 & 2 tetap sama terangnya, dan arus total baterai bertambah besar',
+                'Lampu 1 & 2 meredup drastis, dan arus total baterai mengecil',
+                'Semua lampu padam karena kelebihan beban',
+                'Arus total baterai tetap sama'
+              ],
+              answer: 0,
+              diag: 'Pada baterai ideal, menambah cabang paralel tidak mengubah tegangan 12 V pada Lampu 1 & 2 (terangnya tetap), namun hambatan total mengecil sehingga arus total dari baterai bertambah!'
+            }
+          ]
+        },
+        {
+          id: 4,
+          code: 'MISI 4',
+          icon: '🔀',
+          title: 'Hukum Kirchhoff I (Percabangan Arus)',
+          shortDesc: 'Pecahkan misteri pembagian arus listrik pada titik percabangan rangkaian.',
+          passingGrade: 90,
+          pblNarrative: 'Di panel utama ruang komputer madrasah, arus total sebesar 10 A masuk ke sebuah kotak percabangan menuju 3 jalur: jalur AC (5 A), jalur Komputer (3,5 A), dan jalur Lampu. Teknisi ingin tahu berapa arus yang mengalir ke jalur Lampu tanpa membongkar kabelnya!',
+          theory: 'Hukum Kirchhoff I (Hukum Kekekalan Muatan) menyatakan bahwa: "Jumlah kuat arus listrik yang MASUK ke suatu titik percabangan SAMA DENGAN jumlah kuat arus listrik yang KELUAR dari titik percabangan tersebut." Secara matematis ditulis: ΣI_masuk = ΣI_keluar.',
+          misconceptionAlert: 'AWAS MISKONSEPSI! Siswa sering mengira arus selalu terbagi SAMA RATA di setiap cabang (misal 10 A selalu jadi 5 A dan 5 A). Faktanya, pembagian arus bergantung pada hambatan tiap cabang! Cabang dengan hambatan lebih kecil akan dilewati arus lebih besar, namun TOTALNYA tetap sama dengan arus masuk.',
+          phetGuide: 'Rangkai sirkuit paralel 2 cabang dengan resistor berbeda (misal 10 Ω dan 20 Ω) di PhET. Pasang 3 Amperemeter (1 di jalur utama, 2 di tiap cabang) dan buktikan bahwa I_utama = I_cabang1 + I_cabang2!',
+          miniLab: {
+            prompt: 'Kasus PBL: Arus masuk ke panel = 10 A. Cabang 1 (AC) = 5 A, Cabang 2 (Komputer) = 3,5 A. Berapa arus pada Cabang 3 (Lampu)?',
+            options: [
+              { id: 'a', label: '1,5 A (Karena 5 + 3,5 + 1,5 = 10 A)', isCorrect: true, diag: 'TEPAT SEKALI! Berdasarkan Hukum Kirchhoff I: I_masuk = I_keluar -> 10 A = 5 A + 3,5 A + I_lampu -> I_lampu = 1,5 A.' },
+              { id: 'b', label: '10 A (Karena arus di semua kabel selalu sama)', isCorrect: false, diag: 'MISKONSEPSI! Arus hanya sama di rangkaian SERI. Pada percabangan, arus terbagi sehingga jumlah seluruh cabang = arus masuk.' },
+              { id: 'c', label: '18,5 A (Semua angka dijumlahkan)', isCorrect: false, diag: 'Hati-hati! Arus tidak bisa tercipta dari ketiadaan. Arus cabang tidak mungkin lebih besar dari arus utama yang masuk.' }
+            ]
+          },
+          hotsExamples: [
+            {
+              question: 'Pada suatu titik cabang, arus I1 = 4 A dan I2 = 6 A masuk menuju titik cabang. Jika arus yang keluar terbagi ke I3 = 3 A dan I4, berapakah besar I4?',
+              options: ['2 A', '7 A', '10 A', '13 A'],
+              correctIndex: 1,
+              remediation: 'ΣI_masuk = I1 + I2 = 4 + 6 = 10 A. Maka ΣI_keluar juga harus 10 A. Jadi I4 = 10 - 3 = 7 A.'
+            },
+            {
+              question: 'Arus 12 A masuk ke dua cabang paralel dengan hambatan R1 = 4 Ω dan R2 = 8 Ω. Cabang manakah yang menerima arus lebih besar?',
+              options: ['Cabang R1 (4 Ω) karena hambatannya lebih kecil', 'Cabang R2 (8 Ω) karena hambatannya lebih besar', 'Sama besar yaitu 6 A', 'Tidak ada arus yang mengalir'],
+              correctIndex: 0,
+              remediation: 'Arus selalu memilih jalur dengan hambatan lebih kecil dalam porsi lebih besar. R1 (4 Ω) mendapat 8 A dan R2 (8 Ω) mendapat 4 A.'
+            }
+          ],
+          postTest: [
+            {
+              id: 'm4q1', type: 'pg', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m4_node,
+              q: 'Perhatikan gambar titik percabangan P di atas! Berapakah besar kuat arus I5 yang keluar dari titik P?',
+              options: ['2,5 A', '4,5 A', '7,5 A', '19,5 A'],
+              answer: 1,
+              diag: 'ΣI_masuk = 5 + 7 = 12 A. ΣI_keluar = 4 + 3,5 + I5 = 7,5 + I5. Maka I5 = 12 - 7,5 = 4,5 A.'
+            },
+            {
+              id: 'm4q2', type: 'pg', hots: 'C4', stimType: 'grafik',
+              stimContent: StimulusSVG.m4_graph_bar,
+              q: 'Grafik batang di atas menunjukkan arus masuk dan arus cabang pada suatu percabangan. Berapakah nilai arus pada I_cab 2?',
+              options: ['4 A', '6 A', '10 A', '16 A'],
+              answer: 0,
+              diag: 'Berdasarkan Hukum Kirchhoff I: I_masuk = I_cab1 + I_cab2 → 10 A = 6 A + I_cab2 → I_cab2 = 4 A.'
+            },
+            {
+              id: 'm4q3', type: 'pg', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Stopkontak cabang di ruang guru memiliki batas aman arus total 10 A. Saat ini sudah tercolok Dispenser (4 A), Printer (2,5 A), dan Kipas Angin (1,5 A).',
+              q: 'Jika guru ingin mencolokkan ketel listrik berarus 3,5 A pada stopkontak yang sama, apa yang akan terjadi?',
+              options: [
+                'Aman, karena total arus hanya 8 A',
+                'MCB akan turun / bahaya panas karena total arus mencapai 11,5 A (melebihi 10 A)',
+                'Arus otomatis mengecil menjadi 2 A di setiap alat',
+                'Ketel tidak mendapat arus sama sekali'
+              ],
+              answer: 1,
+              diag: 'Total arus = 4 + 2,5 + 1,5 + 3,5 = 11,5 A. Karena melebihi kapasitas 10 A, terjadi beban lebih (overload) yang memicu sekring/MCB memutus arus.'
+            },
+            {
+              id: 'm4q4', type: 'pgk', hots: 'C4', stimType: 'tabel',
+              stimContent: `<table class="w-full text-xs text-left border border-slate-700 rounded-lg overflow-hidden"><thead class="bg-slate-800 text-emerald-300"><tr><th class="p-2">Cabang</th><th class="p-2">Hambatan (R)</th><th class="p-2">Tegangan (V)</th></tr></thead><tbody class="divide-y divide-slate-800 bg-slate-900/60"><tr><td class="p-2">Cabang 1</td><td class="p-2">4 Ω</td><td class="p-2">12 V</td></tr><tr><td class="p-2">Cabang 2</td><td class="p-2">6 Ω</td><td class="p-2">12 V</td></tr><tr><td class="p-2">Cabang 3</td><td class="p-2">12 Ω</td><td class="p-2">12 V</td></tr></tbody></table>`,
+              q: 'Berdasarkan tabel 3 cabang paralel di atas, pilih DUA pernyataan yang tepat:',
+              options: [
+                'Arus total yang masuk ke percabangan adalah 6 A (3 A + 2 A + 1 A)',
+                'Cabang 1 dilewati arus paling besar karena hambatannya paling kecil',
+                'Ketiga cabang dilewati arus yang sama besar yaitu 2 A',
+                'Cabang 3 dilewati arus paling besar karena hambatannya 12 Ω'
+              ],
+              answer: [0, 1],
+              diag: 'I1 = 12/4 = 3 A, I2 = 12/6 = 2 A, I3 = 12/12 = 1 A. Total = 6 A. Makin kecil hambatan cabang, makin besar arusnya!'
+            },
+            {
+              id: 'm4q5', type: 'pgk', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Hukum Kirchhoff I sangat penting dalam menganalisis keamanan jaringan listrik paralel.',
+              q: 'Pilih DUA prinsip fisika yang sesuai dengan Hukum Kirchhoff I:',
+              options: [
+                'Merupakan penerapan langsung dari Hukum Kekekalan Muatan Listrik',
+                'Jumlah aljabar arus pada satu titik simpul sama dengan nol (ΣI_masuk - ΣI_keluar = 0)',
+                'Muatan listrik dapat hilang sebagian di titik percabangan kabel',
+                'Arus selalu terbagi sama rata tanpa peduli nilai hambatannya'
+              ],
+              answer: [0, 1],
+              diag: 'Hukum Kirchhoff I berdasar pada kekekalan muatan: ΣI_masuk = ΣI_keluar, dan pembagian arus bergantung pada hambatan tiap cabang.'
+            },
+            {
+              id: 'm4q6', type: 'bs', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Sebuah arus 9 A masuk ke percabangan dua resistor berbeda (3 Ω dan 6 Ω). Dodi berpendapat bahwa masing-masing resistor pasti mendapat arus sama rata yaitu 4,5 A.',
+              q: 'BENAR atau SALAH: Pendapat Dodi tersebut benar.',
+              options: ['Benar', 'Salah'],
+              answer: 1,
+              diag: 'SALAH! Karena hambatannya berbeda, arus terbagi berbanding terbalik dengan R: resistor 3 Ω mendapat 6 A dan resistor 6 Ω mendapat 3 A (total tetap 9 A).'
+            },
+            {
+              id: 'm4q7', type: 'bs', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m4_node,
+              q: 'BENAR atau SALAH: Jika arus I1 pada gambar dinaikkan menjadi 8 A (sementara I2, I3, I4 tetap), maka arus I5 yang keluar akan ikut naik menjadi 7,5 A.',
+              options: ['Benar', 'Salah'],
+              answer: 0,
+              diag: 'BENAR! ΣI_masuk baru = 8 + 7 = 15 A. Maka I5 = 15 - (4 + 3,5) = 7,5 A.'
+            },
+            {
+              id: 'm4q8', type: 'match', hots: 'C4', stimType: 'tabel',
+              stimContent: 'Hitung nilai arus yang belum diketahui (I_x) menggunakan ΣI_masuk = ΣI_keluar:',
+              q: 'Pasangkan kondisi percabangan dengan nilai I_x:',
+              pairs: [
+                { left: 'Masuk: 10 A | Keluar: 4 A dan I_x', answer: 'I_x = 6 A' },
+                { left: 'Masuk: 3 A & 5 A | Keluar: 2 A & I_x', answer: 'I_x = 6 A (8 - 2)' },
+                { left: 'Masuk: 15 A | Keluar: 5 A, 6,5 A, I_x', answer: 'I_x = 3,5 A' }
+              ],
+              matchOptions: ['I_x = 6 A', 'I_x = 6 A (8 - 2)', 'I_x = 3,5 A'],
+              diag: '10-4=6 A; (3+5)-2=6 A; 15-(5+6,5)=3,5 A.'
+            },
+            {
+              id: 'm4q9', type: 'match', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Hubungkan perbandingan hambatan 2 cabang paralel (arus total 12 A) dengan pembagian arusnya:',
+              q: 'Pasangkan perbandingan hambatan dengan arusnya:',
+              pairs: [
+                { left: 'R1 = 10 Ω dan R2 = 10 Ω (sama)', answer: 'I1 = 6 A dan I2 = 6 A' },
+                { left: 'R1 = 5 Ω dan R2 = 10 Ω (1 : 2)', answer: 'I1 = 8 A dan I2 = 4 A' },
+                { left: 'R1 = 10 Ω dan R2 = 30 Ω (1 : 3)', answer: 'I1 = 9 A dan I2 = 3 A' }
+              ],
+              matchOptions: ['I1 = 6 A dan I2 = 6 A', 'I1 = 8 A dan I2 = 4 A', 'I1 = 9 A dan I2 = 3 A'],
+              diag: 'Arus berbanding terbalik dengan hambatan! Rasio R 1:2 -> rasio I 2:1 (8 A & 4 A). Rasio R 1:3 -> rasio I 3:1 (9 A & 3 A).'
+            },
+            {
+              id: 'm4q10', type: 'phet', hots: 'C6', stimType: 'grafik',
+              stimContent: 'Uji di Simulator PhET: Rangkai paralel Resistor 10 Ω dan Resistor 20 Ω pada baterai 20 V. Pasang Amperemeter di jalur utama dan di kedua cabang.',
+              q: '[Analisis Eksperimen PhET] Berapakah pembacaan Amperemeter Utama, Cabang 10 Ω, dan Cabang 20 Ω secara berurutan?',
+              options: [
+                '3 A (utama), 2 A (cabang 10 Ω), dan 1 A (cabang 20 Ω)',
+                '3 A (utama), 1,5 A (cabang 10 Ω), dan 1,5 A (cabang 20 Ω)',
+                '2 A (utama), 1 A (cabang 10 Ω), dan 1 A (cabang 20 Ω)',
+                '6 A (utama), 4 A (cabang 10 Ω), dan 2 A (cabang 20 Ω)'
+              ],
+              answer: 0,
+              diag: 'I_10 = 20/10 = 2 A; I_20 = 20/20 = 1 A. Sesuai Hukum Kirchhoff I, I_utama = 2 + 1 = 3 A!'
+            }
+          ]
+        },
+        {
+          id: 5,
+          code: 'MISI 5',
+          icon: '🔋',
+          title: 'Energi, Daya, & Biaya Listrik',
+          shortDesc: 'Hitung konsumsi energi (kWh), daya alat elektronik, dan cara menghemat tagihan listrik!',
+          passingGrade: 90,
+          pblNarrative: 'Tagihan listrik rumah Ibu Siti di Boalemo bulan ini melonjak drastis! Ternyata di rumah ada Setrika 350 W, TV 100 W, dan 4 Lampu 15 W yang sering lupa dimatikan. Bantu Ibu Siti menghitung total energi (kWh) dan biaya listrik bulanan agar bisa berhemat!',
+          theory: 'Daya listrik (P) adalah besar energi yang digunakan tiap detik: P = V × I = I² × R = V² / R (satuan Watt). Energi listrik (W) adalah W = P × t (satuan Joule atau kWh). Untuk menghitung tagihan PLN: ubah Watt ke kW (bagi 1000), kalikan jam pemakaian per hari, kalikan 30 hari, lalu kalikan tarif per kWh (misal Rp 1.500/kWh).',
+          misconceptionAlert: 'AWAS MISKONSEPSI! Banyak siswa lupa mengubah satuan Watt menjadi kiloWatt (kW) saat menghitung tagihan listrik, sehingga hasilnya ribuan kali terlalu mahal! Ingat: 1 kWh = 1.000 Watt-jam.',
+          phetGuide: 'Di PhET, pasang 1 Baterai 12V dan 1 Lampu 12 Ω. Hitung dayanya menggunakan P = V² / R = 144 / 12 = 12 Watt. Coba naikkan tegangan baterai jadi 24V, amati lampu makin menyilaukan (daya naik 4x lipat!).',
+          miniLab: {
+            prompt: 'Kasus PBL: Sebuah Setrika 400 Watt dipakai 2 jam setiap hari selama 30 hari. Jika tarif listrik Rp 1.500/kWh, berapa biaya khusus setrika tersebut?',
+            options: [
+              { id: 'a', label: 'Rp 36.000 (24 kWh × Rp 1.500)', isCorrect: true, diag: 'HEBAT! Energi = 400 W × 2 jam × 30 hari = 24.000 Wh = 24 kWh. Biaya = 24 × Rp 1.500 = Rp 36.000.' },
+              { id: 'b', label: 'Rp 36.000.000 (24.000 × Rp 1.500)', isCorrect: false, diag: 'ALARM MISKONSEPSI SATUAN! Kamu lupa membagi 24.000 Wh dengan 1.000 untuk mengubahnya menjadi kWh!' },
+              { id: 'c', label: 'Rp 1.200 (Lupa dikali 30 hari)', isCorrect: false, diag: 'Hati-hati! Rp 1.200 itu hanya biaya untuk 1 hari, bukan 1 bulan (30 hari).' }
+            ]
+          },
+          hotsExamples: [
+            {
+              question: 'Lampu A bertuliskan 20 W dan Lampu B bertuliskan 10 W. Jika Lampu A dinyalakan 2 jam dan Lampu B dinyalakan 5 jam, lampu manakah yang mengonsumsi energi listrik lebih besar?',
+              options: ['Lampu A (40 Wh)', 'Lampu B (50 Wh)', 'Keduanya sama besar', 'Tidak bisa ditentukan'],
+              correctIndex: 1,
+              remediation: 'Daya besar belum tentu energinya lebih besar jika waktunya singkat! W_A = 20 × 2 = 40 Wh, sedangkan W_B = 10 × 5 = 50 Wh. Jadi Lampu B lebih boros energi.'
+            },
+            {
+              question: 'Sebuah ketel listrik 220 V menarik arus 3 A. Berapakah daya listrik ketel tersebut?',
+              options: ['73,3 Watt', '223 Watt', '660 Watt', '1.320 Watt'],
+              correctIndex: 2,
+              remediation: 'Gunakan rumus P = V × I = 220 V × 3 A = 660 Watt.'
+            }
+          ],
+          postTest: [
+            {
+              id: 'm5q1', type: 'pg', hots: 'C4', stimType: 'tabel',
+              stimContent: `<table class="w-full text-xs text-left border border-slate-700 rounded-lg overflow-hidden"><thead class="bg-slate-800 text-amber-300"><tr><th class="p-2">Alat Listrik</th><th class="p-2">Jumlah</th><th class="p-2">Daya</th><th class="p-2">Pemakaian/Hari</th></tr></thead><tbody class="divide-y divide-slate-800 bg-slate-900/60"><tr><td class="p-2">Lampu LED</td><td class="p-2">5 buah</td><td class="p-2">10 W</td><td class="p-2">10 jam</td></tr><tr><td class="p-2">TV LED</td><td class="p-2">1 buah</td><td class="p-2">100 W</td><td class="p-2">5 jam</td></tr><tr><td class="p-2">Setrika</td><td class="p-2">1 buah</td><td class="p-2">500 W</td><td class="p-2">2 jam</td></tr></tbody></table>`,
+              q: 'Berdasarkan tabel pemakaian harian rumah Ibu Siti di atas, berapakah total biaya listrik selama 30 hari jika tarif PLN Rp 1.500/kWh?',
+              options: ['Rp 45.000', 'Rp 60.000', 'Rp 90.000', 'Rp 120.000'],
+              answer: 2,
+              diag: 'Energi/hari = (5×10×10) + (100×5) + (500×2) = 500 + 500 + 1000 = 2.000 Wh = 2 kWh/hari. Dalam 30 hari = 60 kWh. Biaya = 60 × Rp 1.500 = Rp 90.000.'
+            },
+            {
+              id: 'm5q2', type: 'pg', hots: 'C4', stimType: 'grafik',
+              stimContent: StimulusSVG.m5_graph_et,
+              q: 'Berdasarkan grafik Energi (kWh) terhadap Waktu (jam) di atas, berapakah perbandingan daya listrik Alat A dan Alat B (P_A : P_B)?',
+              options: ['5 : 2', '2 : 1', '1 : 2', '4 : 5'],
+              answer: 0,
+              diag: 'P = E / t. P_A = 2 kWh / 4 jam = 0,5 kW (500 W). P_B = 1 kWh / 5 jam = 0,2 kW (200 W). Perbandingan P_A : P_B = 500 : 200 = 5 : 2.'
+            },
+            {
+              id: 'm5q3', type: 'pg', hots: 'C5', stimType: 'gambar',
+              stimContent: StimulusSVG.m5_spec,
+              q: 'Perhatikan spesifikasi kedua lampu dengan tingkat terang yang sama (800 lm) di atas! Jika kamu mengganti 1 Lampu Pijar menjadi Lampu LED untuk pemakaian 10 jam/hari selama 30 hari (tarif Rp 1.500/kWh), berapa rupiah yang dihemat?',
+              options: ['Rp 4.500', 'Rp 22.500', 'Rp 27.000', 'Rp 50.000'],
+              answer: 1,
+              diag: 'Selisih daya = 60 W - 10 W = 50 W. Energi dihemat = 50 W × 10 jam × 30 hari = 15.000 Wh = 15 kWh. Penghematan = 15 × Rp 1.500 = Rp 22.500.'
+            },
+            {
+              id: 'm5q4', type: 'pgk', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Tagihan listrik bulanan keluarga Pak Hasan meningkat 40% di musim kemarau karena penggunaan pendingin ruangan dan peralatan elektronik.',
+              q: 'Pilih DUA langkah strategis berbasis konsep energi listrik (W = P × t) yang paling efektif menurunkan tagihan:',
+              options: [
+                'Mengganti lampu pijar berdaya besar dengan lampu LED berdaya kecil',
+                'Mengurangi durasi pemakaian (t) AC dan mematikan alat saat ruangan kosong',
+                'Mencabut steker kulkas setiap 1 jam sekali lalu mencolokkannya lagi',
+                'Menggunakan kabel yang lebih panjang agar arusnya berkurang'
+              ],
+              answer: [0, 1],
+              diag: 'Karena W = P × t, cara ilmiah menghemat energi adalah menurunkan daya (P) dengan alat efisien (LED) dan mengurangi waktu pakai (t).'
+            },
+            {
+              id: 'm5q5', type: 'pgk', hots: 'C4', stimType: 'cerita',
+              stimContent: 'Sebuah rice cooker bekerja pada tegangan 220 V dan menarik kuat arus sebesar 2 A selama 30 menit (1.800 detik).',
+              q: 'Pilih DUA pernyataan hasil perhitungan yang tepat untuk rice cooker tersebut:',
+              options: [
+                'Daya listrik rice cooker adalah 440 Watt',
+                'Energi listrik yang digunakan selama 30 menit adalah 0,22 kWh',
+                'Daya listrik rice cooker adalah 110 Watt',
+                'Energi listrik yang digunakan adalah 440 kWh'
+              ],
+              answer: [0, 1],
+              diag: 'P = V × I = 220 × 2 = 440 Watt (0,44 kW). Waktu 30 menit = 0,5 jam. Maka W = 0,44 kW × 0,5 jam = 0,22 kWh.'
+            },
+            {
+              id: 'm5q6', type: 'bs', hots: 'C5', stimType: 'cerita',
+              stimContent: 'Dina menyalakan pengering rambut 600 W selama 10 menit, sedangkan Rini menyalakan kipas angin 50 W selama 3 jam. Dina mengira dirinya menghabiskan energi listrik lebih banyak.',
+              q: 'BENAR atau SALAH: Energi listrik yang digunakan pengering rambut Dina (100 Wh) lebih besar daripada kipas angin Rini (150 Wh).',
+              options: ['Benar', 'Salah'],
+              answer: 1,
+              diag: 'SALAH! W_Dina = 600 W × (10/60 jam) = 100 Wh. W_Rini = 50 W × 3 jam = 150 Wh. Jadi kipas angin Rini justru mengonsumsi energi lebih besar!'
+            },
+            {
+              id: 'm5q7', type: 'bs', hots: 'C4', stimType: 'gambar',
+              stimContent: StimulusSVG.m5_spec,
+              q: 'BENAR atau SALAH: Pada tegangan 220 V yang sama, Lampu Pijar 60 W menarik kuat arus 6 kali lebih besar daripada Lampu LED 10 W.',
+              options: ['Benar', 'Salah'],
+              answer: 0,
+              diag: 'BENAR! Karena I = P / V, pada tegangan V yang sama, kuat arus berbanding lurus dengan daya (60 W / 10 W = 6 kali lipat).'
+            },
+            {
+              id: 'm5q8', type: 'match', hots: 'C4', stimType: 'tabel',
+              stimContent: 'Pasangkan rumus daya dan energi listrik berikut dengan penerapannya:',
+              q: 'Cocokkan rumus dengan besaran yang dihitung:',
+              pairs: [
+                { left: 'P = V × I', answer: 'Daya listrik (Watt)' },
+                { left: 'W = P × t', answer: 'Energi listrik (Joule atau kWh)' },
+                { left: 'Biaya = kWh × Tarif', answer: 'Tagihan listrik PLN (Rupiah)' }
+              ],
+              matchOptions: ['Daya listrik (Watt)', 'Energi listrik (Joule atau kWh)', 'Tagihan listrik PLN (Rupiah)'],
+              diag: 'P = V×I (Watt), W = P×t (Joule/kWh), dan Biaya = Energi(kWh) × Tarif per kWh.'
+            },
+            {
+              id: 'm5q9', type: 'match', hots: 'C4', stimType: 'cerita',
+              stimContent: 'Hitung energi listrik (dalam kWh) dari pemakaian alat berikut:',
+              q: 'Pasangkan pemakaian alat dengan energinya:',
+              pairs: [
+                { left: 'Dispenser 300 W selama 10 jam', answer: '3 kWh' },
+                { left: 'AC 800 W selama 5 jam', answer: '4 kWh' },
+                { left: 'Lampu 20 W selama 50 jam', answer: '1 kWh' }
+              ],
+              matchOptions: ['3 kWh', '4 kWh', '1 kWh'],
+              diag: '300×10 = 3000 Wh = 3 kWh; 800×5 = 4000 Wh = 4 kWh; 20×50 = 1000 Wh = 1 kWh.'
+            },
+            {
+              id: 'm5q10', type: 'phet', hots: 'C6', stimType: 'grafik',
+              stimContent: 'Uji di Simulator PhET: Pasang 1 Baterai 10 V dan 1 Lampu 10 Ω (Daya P = V²/R = 10 W). Kemudian naikkan tegangan baterai menjadi 20 V (2x lipat).',
+              q: '[Analisis Eksperimen PhET] Menjadi berapakah daya listrik (P) yang diserap lampu saat tegangan dinaikkan 2 kali lipat menjadi 20 V?',
+              options: [
+                '20 Watt (naik 2 kali lipat)',
+                '40 Watt (naik 4 kali lipat)',
+                '10 Watt (tetap sama)',
+                '5 Watt (turun setengahnya)'
+              ],
+              answer: 1,
+              diag: 'Gunakan P = V² / R = 20² / 10 = 400 / 10 = 40 Watt! Karena V dikuadratkan, menaikkan tegangan 2x lipat akan menaikkan daya 4x lipat!'
+            }
+          ]
+        }
+      ],
+
+      // 6 Soal Pretest Diagnostik Four-Tier
+      pretestQuestions: [
+        {
+          id: 'ft1', indicator: 'Konsep Arus Listrik',
+          t1: 'Jika arus listrik 3 A masuk ke sebuah lampu pijar dalam rangkaian seri tunggal, berapakah arus listrik yang keluar dari lampu tersebut?',
+          t1Opts: ['Kurang dari 3 A karena sebagian habis menjadi cahaya', 'Tepat 3 A', '0 A karena diserap filamen', 'Lebih dari 3 A'],
+          t1Ans: 1,
+          t3: 'Alasan yang paling tepat untuk jawaban di atas adalah:',
+          t3Opts: ['Arus listrik terpakai untuk menghasilkan panas dan cahaya', 'Muatan listrik kekal; lampu hanya mengubah energi listrik, bukan menghabiskan elektron', 'Lampu menghasilkan elektron tambahan saat menyala', 'Baterai menarik elektron lebih kuat di sisi keluar'],
+          t3Ans: 1
+        },
+        {
+          id: 'ft2', indicator: 'Susunan Rangkaian Listrik',
+          t1: 'Apa yang terjadi pada hambatan total rangkaian jika kita menambahkan satu resistor lagi secara PARALEL?',
+          t1Opts: ['Hambatan total bertambah besar', 'Hambatan total menjadi lebih kecil', 'Hambatan total tetap sama', 'Hambatan total menjadi nol'],
+          t1Ans: 1,
+          t3: 'Alasan ilmiah yang mendasari jawaban tersebut adalah:',
+          t3Opts: ['Semakin banyak resistor selalu memperbesar hambatan', 'Menambah cabang paralel menyediakan jalur tambahan bagi arus sehingga aliran makin lancar', 'Tegangan baterai ikut berkurang', 'Arus listrik terhenti di cabang baru'],
+          t3Ans: 1
+        },
+        {
+          id: 'ft3', indicator: 'Hukum Ohm',
+          t1: 'Sebuah resistor ohmik 10 Ω dihubungkan ke baterai 10 V. Jika baterai diganti menjadi 20 V, berapakah hambatan resistor tersebut sekarang?',
+          t1Opts: ['20 Ω', '5 Ω', 'Tetap 10 Ω', '40 Ω'],
+          t1Ans: 2,
+          t3: 'Alasan yang tepat berdasarkan Hukum Ohm adalah:',
+          t3Opts: ['Hambatan berbanding lurus dengan tegangan', 'Hambatan resistor bersifat tetap (karakteristik bahan); kenaikan tegangan hanya memperbesar arus', 'Hambatan berkurang saat arus naik', 'Tegangan selalu sama dengan hambatan'],
+          t3Ans: 1
+        },
+        {
+          id: 'ft4', indicator: 'Hukum Kirchhoff I',
+          t1: 'Arus 12 A masuk ke percabangan paralel yang terdiri dari resistor 4 Ω dan 8 Ω. Bagaimana pembagian arusnya?',
+          t1Opts: ['Sama rata 6 A dan 6 A', 'Cabang 4 Ω mendapat 8 A, cabang 8 Ω mendapat 4 A', 'Cabang 4 Ω mendapat 4 A, cabang 8 Ω mendapat 8 A', 'Keduanya mendapat 12 A'],
+          t1Ans: 1,
+          t3: 'Alasan yang tepat sesuai Hukum Kirchhoff I adalah:',
+          t3Opts: ['Arus selalu terbagi sama rata di setiap cabang', 'Jumlah arus cabang = arus masuk, dan cabang berhambatan lebih kecil dilalui arus lebih besar', 'Hambatan besar menarik arus lebih besar', 'Arus di tiap cabang sama dengan arus utama'],
+          t3Ans: 1
+        },
+        {
+          id: 'ft5', indicator: 'Daya & Energi Listrik',
+          t1: 'Lampu A (20 W) dinyalakan 2 jam, sedangkan Lampu B (10 W) dinyalakan 5 jam. Mana yang mengonsumsi energi listrik lebih besar?',
+          t1Opts: ['Lampu A', 'Lampu B', 'Sama besar', 'Tidak bisa dibandingkan'],
+          t1Ans: 1,
+          t3: 'Alasan perhitungannya adalah:',
+          t3Opts: ['Daya Lampu A lebih besar sehingga pasti lebih boros', 'Energi W = P × t, sehingga W_A = 40 Wh dan W_B = 50 Wh', 'Waktu tidak memengaruhi energi listrik', 'Lampu B tegangannya lebih tinggi'],
+          t3Ans: 1
+        },
+        {
+          id: 'ft6', indicator: 'Perhitungan Biaya Listrik',
+          t1: 'Setrika 500 W dipakai 2 jam/hari selama 30 hari (tarif Rp 1.500/kWh). Berapa biayanya?',
+          t1Opts: ['Rp 45.000.000', 'Rp 45.000', 'Rp 1.500', 'Rp 90.000'],
+          t1Ans: 1,
+          t3: 'Alasan konversi satuan yang benar adalah:',
+          t3Opts: ['Energi dalam Wh langsung dikalikan tarif', 'Total 30.000 Wh harus dibagi 1.000 menjadi 30 kWh, lalu dikali Rp 1.500', 'Tarif listrik dihitung per Watt bukan per kWh', 'Hanya dikalikan 1 hari pemakaian'],
+          t3Ans: 1
+        }
+      ],
+
+      // Angket Refleksi ARCS Keller (Likert 1-5)
+      arcsQuestions: [
+        'Tampilan visual, animasi, dan misi RPG pada aplikasi GPS menarik perhatian saya dalam belajar Listrik Dinamis.',
+        'Materi dan kasus nyata (PBL) di dalam misi sangat relevan dengan kehidupan sehari-hari saya.',
+        'Simulator PhET dan Diagnostic Scaffolding Real-Time membuat saya lebih percaya diri memahami konsep fisika.',
+        'Peringatan miskonsepsi dan pembahasan otomatis membantu saya memperbaiki kesalahan pemahaman saya.',
+        'Saya merasa puas, antusias, dan tidak mudah bosan saat belajar menggunakan aplikasi GPS ini.',
+        'Navigasi, bahasa, dan tombol pada aplikasi GPS mudah dipahami dan nyaman digunakan di perangkat saya.'
+      ],
+
+      // 4 Sampel Siswa Kelas IX-A
+      students: [
+        {
+          username: 'siswa1', password: '123456', email: 'ahmad.fauzan@mtsn1boalemo.sch.id',
+          name: 'Ahmad Fauzan', kelas: 'IX-A',
+          pretest: { done: true, summary: { PK: 2, TS: 1, M: 2, TPK: 1 }, category: 'Miskonsepsi (M)' },
+          scores: { 1: 90, 2: null, 3: null, 4: null, 5: null },
+          reflection: { done: true, avg: 4.7, note: 'Animasi aliran elektron dan lab diagnostiknya seru banget! Jadi paham kalau arus tidak habis di lampu.' }
+        },
+        {
+          username: 'siswa2', password: '123456', email: 'siti.rahmawati@mtsn1boalemo.sch.id',
+          name: 'Siti Rahmawati', kelas: 'IX-A',
+          pretest: { done: true, summary: { PK: 4, TS: 1, M: 1, TPK: 0 }, category: 'Paham Konsep (PK)' },
+          scores: { 1: 100, 2: 90, 3: 90, 4: null, 5: null },
+          reflection: { done: true, avg: 4.8, note: 'Simulator PhET-nya langsung bisa dicoba tanpa keluar aplikasi, soal HOTS-nya menantang!' }
+        },
+        {
+          username: 'siswa3', password: '123456', email: 'moh.rizki@mtsn1boalemo.sch.id',
+          name: 'Moh. Rizki Pratama', kelas: 'IX-A',
+          pretest: { done: true, summary: { PK: 1, TS: 2, M: 2, TPK: 1 }, category: 'Miskonsepsi (M)' },
+          scores: { 1: 80, 2: null, 3: null, 4: null, 5: null },
+          reflection: { done: false, avg: 0, note: '' }
+        },
+        {
+          username: 'siswa4', password: '123456', email: 'nurul.hidayah@mtsn1boalemo.sch.id',
+          name: 'Nurul Hidayah', kelas: 'IX-A',
+          pretest: { done: true, summary: { PK: 3, TS: 2, M: 1, TPK: 0 }, category: 'Paham Konsep (PK)' },
+          scores: { 1: 100, 2: 100, 3: 90, 4: 90, 5: 100 },
+          reflection: { done: true, avg: 5.0, note: 'Alhamdulillah tuntas semua 5 misi! Sekarang saya bisa menghitung tagihan listrik rumah sendiri.' }
+        }
+      ]
+    };
+
+    /*************************************************************************
+     * 5. LOCALSTORAGE DATA STORE
+     *************************************************************************/
+    const Store = {
+      data: null,
+      load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            this.data = JSON.parse(raw);
+          } else {
+            this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+            this.save();
+          }
+        } catch (e) {
+          this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        }
+      },
+      save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+        } catch (e) { /* Ignore quota errors */ }
+      },
+      resetAll() {
+        this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        this.save();
+      },
+      getMission(id) {
+        return this.data.missions.find(m => m.id === Number(id));
+      },
+      getStudent(username) {
+        return this.data.students.find(s => s.username.toLowerCase() === String(username).toLowerCase());
+      }
+    };
+    Store.load();
+
+    /*************************************************************************
+     * 6. INTERACTIVE MISSION ANIMATIONS (STEP 1)
+     *************************************************************************/
+    const SimAnim = {
+      render(missionId) {
+        if (missionId === 1) {
+          return `
+            <div class="p-4 rounded-2xl bg-slate-950/90 border border-cyan-500/30 space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">🔬 Animasi Interaktif: Aliran Elektron &amp; Nyala Lampu</h4>
+                <span id="m1-current-badge" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold">Arus I = 1,20 A</span>
+              </div>
+              <div class="flex flex-col sm:flex-row items-center gap-4 bg-slate-900/80 p-4 rounded-xl border border-slate-800">
+                <div id="m1-bulb" class="w-16 h-16 rounded-full flex items-center justify-center text-3xl bg-amber-500/25 border-2 border-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.6)] transition-all">💡</div>
+                <div class="flex-1 w-full space-y-2">
+                  <div class="h-3 rounded-full bg-slate-800 overflow-hidden relative">
+                    <div id="m1-flow-bar" class="h-full bg-gradient-to-r from-cyan-500 via-amber-400 to-cyan-500 rounded-full transition-all" style="width: 60%"></div>
+                  </div>
+                  <p id="m1-status-text" class="text-xs text-slate-300">Tegangan 12 V mendorong elektron melewati hambatan 10 Ω dengan arus 1,20 A.</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <label class="space-y-1">
+                  <div class="flex justify-between text-slate-300"><span>Tegangan (V):</span><strong id="m1-v-val" class="text-amber-300">12 V</strong></div>
+                  <input id="m1-v" type="range" min="3" max="24" value="12" oninput="SimAnim.updateM1()" class="w-full accent-amber-400">
+                </label>
+                <label class="space-y-1">
+                  <div class="flex justify-between text-slate-300"><span>Hambatan (R):</span><strong id="m1-r-val" class="text-cyan-300">10 Ω</strong></div>
+                  <input id="m1-r" type="range" min="4" max="30" value="10" oninput="SimAnim.updateM1()" class="w-full accent-cyan-400">
+                </label>
+              </div>
+            </div>
+          `;
+        }
+        if (missionId === 2) {
+          return `
+            <div class="p-4 rounded-2xl bg-slate-950/90 border border-amber-500/30 space-y-4">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">🎛️ Lab Mini Hukum Ohm (V = I × R)</h4>
+                <span id="m2-ohm-res" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold">I = 1,20 A (AMAN)</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Tegangan (V)</div><div id="m2-v-disp" class="text-lg font-extrabold text-amber-400">12 V</div></div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Hambatan (R)</div><div id="m2-r-disp" class="text-lg font-extrabold text-cyan-400">10 Ω</div></div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Kuat Arus (I)</div><div id="m2-i-disp" class="text-lg font-extrabold text-emerald-400">1,20 A</div></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <label class="space-y-1">
+                  <span class="text-slate-300">Geser Tegangan V (Volt):</span>
+                  <input id="m2-v" type="range" min="2" max="30" value="12" oninput="SimAnim.updateM2()" class="w-full accent-amber-400">
+                </label>
+                <label class="space-y-1">
+                  <span class="text-slate-300">Geser Hambatan R (Ohm):</span>
+                  <input id="m2-r" type="range" min="5" max="30" value="10" oninput="SimAnim.updateM2()" class="w-full accent-cyan-400">
+                </label>
+              </div>
+            </div>
+          `;
+        }
+        if (missionId === 3) {
+          return `
+            <div class="p-4 rounded-2xl bg-slate-950/90 border border-cyan-500/30 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-300">💡 Simulasi Seri vs Paralel (2 Lampu 10 Ω, V = 12 V)</h4>
+                <div class="flex gap-2">
+                  <button type="button" onclick="SimAnim.setM3('seri')" class="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-bold border border-amber-500/40">Mode Seri</button>
+                  <button type="button" onclick="SimAnim.setM3('paralel')" class="px-3 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold border border-emerald-500/40">Mode Paralel</button>
+                </div>
+              </div>
+              <div id="m3-sim-box" class="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 space-y-2">
+                <div class="flex items-center justify-around text-3xl py-2">
+                  <span class="opacity-65">💡</span><span class="text-cyan-400 text-sm font-bold">— SERI —</span><span class="opacity-65">💡</span>
+                </div>
+                <p><strong>R_total = 20 Ω</strong> | Tiap lampu hanya mendapat <strong>6 V</strong> (nyala lebih redup). Jika 1 lampu dilepas, lampu lain ikut <strong>PADAM</strong>!</p>
+              </div>
+            </div>
+          `;
+        }
+        if (missionId === 4) {
+          return `
+            <div class="p-4 rounded-2xl bg-slate-950/90 border border-emerald-500/30 space-y-4">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-300">🔀 Simulasi Percabangan Hukum Kirchhoff I (ΣI_masuk = ΣI_keluar)</h4>
+              <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="p-3 rounded-xl bg-slate-900 border border-cyan-500/30"><div class="text-slate-400">I_masuk</div><div id="m4-in-val" class="text-lg font-extrabold text-cyan-300">10 A</div></div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-emerald-500/30"><div class="text-slate-400">Cabang 1 (I1)</div><div id="m4-c1-val" class="text-lg font-extrabold text-emerald-300">6 A</div></div>
+                <div class="p-3 rounded-xl bg-slate-900 border border-amber-500/30"><div class="text-slate-400">Cabang 2 (I2)</div><div id="m4-c2-val" class="text-lg font-extrabold text-amber-300">4 A</div></div>
+              </div>
+              <label class="block text-xs space-y-1">
+                <span class="text-slate-300">Ubah Arus Cabang 1 (dari total masuk 10 A):</span>
+                <input id="m4-slider" type="range" min="1" max="9" value="6" oninput="SimAnim.updateM4()" class="w-full accent-emerald-400">
+              </label>
+            </div>
+          `;
+        }
+        return `
+          <div class="p-4 rounded-2xl bg-slate-950/90 border border-amber-500/30 space-y-4">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">🔋 Kalkulator Meteran kWh Rumah Tangga (Tarif Rp 1.500/kWh)</h4>
+            <div class="grid grid-cols-2 gap-3 text-center">
+              <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Energi / Bulan (30 Hari)</div><div id="m5-kwh" class="text-lg font-extrabold text-cyan-300">24,0 kWh</div></div>
+              <div class="p-3 rounded-xl bg-slate-900 border border-slate-800"><div class="text-[11px] text-slate-400">Estimasi Tagihan</div><div id="m5-cost" class="text-lg font-extrabold text-amber-400">Rp 36.000</div></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <label class="space-y-1">
+                <div class="flex justify-between text-slate-300"><span>Daya Alat (Watt):</span><strong id="m5-w-val" class="text-amber-300">400 W</strong></div>
+                <input id="m5-w" type="range" min="50" max="1000" step="50" value="400" oninput="SimAnim.updateM5()" class="w-full accent-amber-400">
+              </label>
+              <label class="space-y-1">
+                <div class="flex justify-between text-slate-300"><span>Lama Pakai / Hari:</span><strong id="m5-h-val" class="text-cyan-300">2 Jam</strong></div>
+                <input id="m5-h" type="range" min="1" max="12" value="2" oninput="SimAnim.updateM5()" class="w-full accent-cyan-400">
+              </label>
+            </div>
+          </div>
+        `;
+      },
+      updateM1() {
+        const v = Number(document.getElementById('m1-v').value);
+        const r = Number(document.getElementById('m1-r').value);
+        const i = v / r;
+        document.getElementById('m1-v-val').textContent = `${v} V`;
+        document.getElementById('m1-r-val').textContent = `${r} Ω`;
+        document.getElementById('m1-current-badge').textContent = `Arus I = ${i.toFixed(2)} A`;
+        document.getElementById('m1-flow-bar').style.width = `${Math.min(100, (i / 3) * 100)}%`;
+        const bulb = document.getElementById('m1-bulb');
+        const glow = Math.min(40, Math.round(i * 18));
+        bulb.style.boxShadow = `0 0 ${glow}px rgba(245, 158, 11, ${Math.min(0.95, i / 2.2)})`;
+        document.getElementById('m1-status-text').textContent = `Tegangan ${v} V mendorong elektron melewati hambatan ${r} Ω dengan kuat arus ${i.toFixed(2)} A.`;
+      },
+      updateM2() {
+        const v = Number(document.getElementById('m2-v').value);
+        const r = Number(document.getElementById('m2-r').value);
+        const i = v / r;
+        document.getElementById('m2-v-disp').textContent = `${v} V`;
+        document.getElementById('m2-r-disp').textContent = `${r} Ω`;
+        document.getElementById('m2-i-disp').textContent = `${i.toFixed(2)} A`;
+        const badge = document.getElementById('m2-ohm-res');
+        if (i > 2.0) {
+          badge.className = 'px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-bold';
+          badge.textContent = `I = ${i.toFixed(2)} A (OVERLOAD!)`;
+        } else {
+          badge.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold';
+          badge.textContent = `I = ${i.toFixed(2)} A (AMAN)`;
+        }
+      },
+      setM3(mode) {
+        AudioFX.click();
+        const box = document.getElementById('m3-sim-box');
+        if (mode === 'seri') {
+          box.innerHTML = `
+            <div class="flex items-center justify-around text-3xl py-2">
+              <span class="opacity-65">💡</span><span class="text-amber-400 text-sm font-bold">— SERI —</span><span class="opacity-65">💡</span>
+            </div>
+            <p><strong>R_total = 20 Ω</strong> | Arus utama = 0,6 A | Tiap lampu mendapat <strong>6 V</strong> (redup). Jika 1 lampu putus, semua lampu ikut <strong>PADAM</strong>.</p>
+          `;
+        } else {
+          box.innerHTML = `
+            <div class="flex items-center justify-around text-3xl py-2">
+              <span class="drop-shadow-[0_0_12px_rgba(245,158,11,0.9)]">💡</span><span class="text-emerald-400 text-sm font-bold">‖ PARALEL ‖</span><span class="drop-shadow-[0_0_12px_rgba(245,158,11,0.9)]">💡</span>
+            </div>
+            <p><strong>R_total = 5 Ω</strong> | Arus utama = 2,4 A | Tiap lampu mendapat tegangan penuh <strong>12 V</strong> (terang maksimal). Jika 1 lampu putus, lampu lain <strong>TETAP MENYALA</strong>!</p>
+          `;
+        }
+      },
+      updateM4() {
+        const c1 = Number(document.getElementById('m4-slider').value);
+        const c2 = 10 - c1;
+        document.getElementById('m4-c1-val').textContent = `${c1} A`;
+        document.getElementById('m4-c2-val').textContent = `${c2} A`;
+      },
+      updateM5() {
+        const w = Number(document.getElementById('m5-w').value);
+        const h = Number(document.getElementById('m5-h').value);
+        const kwh = (w * h * 30) / 1000;
+        const cost = Math.round(kwh * 1500);
+        document.getElementById('m5-w-val').textContent = `${w} W`;
+        document.getElementById('m5-h-val').textContent = `${h} Jam`;
+        document.getElementById('m5-kwh').textContent = `${kwh.toFixed(1)} kWh`;
+        document.getElementById('m5-cost').textContent = `Rp ${cost.toLocaleString('id-ID')}`;
+      }
+    };
+
+    /*************************************************************************
+     * 7. CORE APP ROUTER & HEADER
+     *************************************************************************/
+    const App = {
+      view: 'landing',
+      currentUser: null, // { role: 'siswa'|'guru', username, name }
+      activeMissionId: 1,
+      activeStep: 1,
+      guruTab: 1,
+
+      go(viewName) {
+        AudioFX.click();
+        this.view = viewName;
+        this.render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+      logout() {
+        AudioFX.click();
+        this.currentUser = null;
+        this.view = 'landing';
+        UI.toast('Berhasil keluar dari akun.', 'info');
+        this.render();
+      },
+      renderHeader() {
+        return `
+          <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
+            <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+              <button onclick="App.go(App.currentUser ? (App.currentUser.role==='guru' ? 'guru-dashboard' : 'siswa-map') : 'landing')" class="flex items-center gap-2.5 text-left">
+                ${LOGO_SVG}
+                <div>
+                  <div class="font-display font-extrabold text-sm sm:text-base text-white tracking-tight leading-none">GPS <span class="text-cyan-400">Listrik Dinamis</span></div>
+                  <div class="text-[10px] sm:text-xs text-slate-400 mt-0.5">MTs. Negeri 1 Boalemo • Kelas IX</div>
+                </div>
+              </button>
+              <div class="flex items-center gap-2">
+                <button onclick="AudioFX.toggleMute()" title="Suara Efek" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition">
+                  ${AudioFX.muted ? '🔇 Mute' : '🔊 Audio'}
+                </button>
+                ${this.currentUser ? `
+                  <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-xs font-semibold text-cyan-300">
+                    ${this.currentUser.role === 'guru' ? '👨‍🏫' : '🧑‍🎓'} ${this.currentUser.name}
+                  </span>
+                  <button onclick="App.logout()" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-bold text-rose-300 transition">
+                    Keluar
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </header>
+        `;
+      },
+      render() {
+        const root = document.getElementById('app');
+        if (!root) return;
+        let content = '';
+        switch (this.view) {
+          case 'landing': content = Views.landing(); break;
+          case 'siswa-login': content = Views.siswaLogin(); break;
+          case 'siswa-register': content = Views.siswaRegister(); break;
+          case 'guru-login': content = Views.guruLogin(); break;
+          case 'siswa-map': content = Views.siswaMap(); break;
+          case 'siswa-pretest': content = Views.siswaPretest(); break;
+          case 'siswa-mission': content = Views.siswaMission(); break;
+          case 'siswa-reflection': content = Views.siswaReflection(); break;
+          case 'guru-dashboard': content = Views.guruDashboard(); break;
+          default: content = Views.landing();
+        }
+        root.innerHTML = `
+          ${this.renderHeader()}
+          <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 sm:py-8">
+            ${content}
+          </main>
+          <footer class="border-t border-slate-800/70 py-4 text-center text-[11px] text-slate-500">
+            GPS (Gamified Physical Simulation) • Penelitian Pengembangan Media Pembelajaran IPA Fisika — MTs. Negeri 1 Boalemo
+          </footer>
+        `;
+      }
+    };
+
+    /*************************************************************************
+     * 8. VIEWS (LANDING, AUTH, SISWA, GURU)
+     *************************************************************************/
+    const Views = {
+      landing() {
+        return `
+          <div class="max-w-4xl mx-auto py-4 sm:py-10 space-y-8">
+            <div class="text-center space-y-4">
+              <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold">
+                ⚡ Media Pembelajaran Interaktif Berbasis PBL &amp; Diagnostic Scaffolding
+              </div>
+              <h1 class="font-display text-3xl sm:text-5xl font-extrabold text-white leading-tight">
+                GPS <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-400">Listrik Dinamis</span>
+              </h1>
+              <p class="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+                <strong>Gamified Physical Simulation</strong> untuk peserta didik Kelas IX <strong>MTs. Negeri 1 Boalemo</strong>.
+                Selesaikan 5 Misi RPG kelistrikan, bereksperimen langsung dengan Simulator PhET, dan perbaiki miskonsepsi secara real-time!
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <!-- Role Siswa -->
+              <button onclick="App.go('siswa-login')" class="group glass-card neon-cyan rounded-3xl p-7 text-left hover:border-cyan-400/60 hover:-translate-y-1 transition-all space-y-4">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-500/25 to-sky-500/10 border border-cyan-400/40 flex items-center justify-center text-4xl float-slow">
+                  🧑‍🎓
+                </div>
+                <div class="space-y-1.5">
+                  <h2 class="font-display text-2xl font-bold text-white group-hover:text-cyan-300 transition">Role Siswa</h2>
+                  <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">Masuk dengan akun &amp; token kelas untuk memulai Pretest Four-Tier, 5 Misi RPG, Simulator PhET, Post Test HOTS, dan Refleksi.</p>
+                </div>
+                <div class="inline-flex items-center gap-2 text-xs font-bold text-cyan-400">
+                  Masuk sebagai Siswa <span>→</span>
+                </div>
+              </button>
+
+              <!-- Role Guru -->
+              <button onclick="App.go('guru-login')" class="group glass-card neon-amber rounded-3xl p-7 text-left hover:border-amber-400/60 hover:-translate-y-1 transition-all space-y-4">
+                <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500/25 to-orange-500/10 border border-amber-400/40 flex items-center justify-center text-4xl float-slow">
+                  👨‍🏫
+                </div>
+                <div class="space-y-1.5">
+                  <h2 class="font-display text-2xl font-bold text-white group-hover:text-amber-300 transition">Role Guru</h2>
+                  <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">Kelola konten 5 Misi, edit Bank Soal Post Test HOTS (50 soal), atur angket ARCS, pantau hasil siswa, dan export CSV.</p>
+                </div>
+                <div class="inline-flex items-center gap-2 text-xs font-bold text-amber-400">
+                  Masuk sebagai Guru <span>→</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Info Akun Demo -->
+            <div class="glass-card rounded-2xl p-4 border-slate-700/70 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold">🔑 Info Akun Demo</span>
+              </div>
+              <div class="flex flex-wrap justify-center gap-x-5 gap-y-1">
+                <span><strong>Siswa:</strong> <code class="text-cyan-300">siswa1</code> / <code class="text-cyan-300">123456</code> • Token: <code class="text-amber-300">${Store.data.classToken}</code></span>
+                <span><strong>Guru:</strong> <code class="text-amber-300">guru</code> / <code class="text-amber-300">123456</code></span>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      siswaLogin() {
+        return `
+          <div class="max-w-md mx-auto py-6">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-6">
+              <div class="text-center space-y-1">
+                <div class="text-4xl">🧑‍🎓</div>
+                <h2 class="font-display text-2xl font-bold text-white">Login Peserta Didik</h2>
+                <p class="text-xs text-slate-400">Masukkan akun dan Token Kelas dari Guru IPA</p>
+              </div>
+              <form onsubmit="StudentApp.login(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">Username</label>
+                  <input id="s-user" type="text" required value="siswa1" class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
+                  <input id="s-pass" type="password" required value="123456" class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-amber-300 mb-1.5">Token Kelas (Hubungkan ke Guru)</label>
+                  <input id="s-token" type="text" required value="${Store.data.classToken}" class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-amber-500/50 text-sm font-bold tracking-wider uppercase text-amber-300 focus:border-amber-400 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 text-slate-950 font-bold text-sm shadow-lg transition">
+                  Masuk ke Peta Misi ⚡
+                </button>
+              </form>
+              <div class="pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
+                <button onclick="App.go('landing')" class="text-slate-400 hover:text-white">← Kembali</button>
+                <button onclick="App.go('siswa-register')" class="text-cyan-400 hover:text-cyan-300 font-bold">Belum punya akun? Daftar</button>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      siswaRegister() {
+        return `
+          <div class="max-w-md mx-auto py-4">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-5">
+              <div class="text-center space-y-1">
+                <div class="text-4xl">📝</div>
+                <h2 class="font-display text-2xl font-bold text-white">Daftar Akun Siswa Baru</h2>
+                <p class="text-xs text-slate-400">Lengkapi biodata untuk bergabung di kelas IPA MTs. N 1 Boalemo</p>
+              </div>
+              <form onsubmit="StudentApp.register(event)" class="space-y-3.5">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Nama Lengkap</label>
+                  <input id="r-name" type="text" required placeholder="Contoh: Aisyah Putri" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Email</label>
+                  <input id="r-email" type="email" required placeholder="aisyah@mtsn1boalemo.sch.id" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Username</label>
+                    <input id="r-user" type="text" required placeholder="aisyah9a" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Kelas</label>
+                    <select id="r-kelas" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                      <option value="IX-A">IX-A</option>
+                      <option value="IX-B">IX-B</option>
+                      <option value="IX-C">IX-C</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
+                  <input id="r-pass" type="password" required minlength="4" placeholder="Minimal 4 karakter" class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
+                  Daftar &amp; Kembali ke Login ✅
+                </button>
+              </form>
+              <div class="text-center pt-2">
+                <button onclick="App.go('siswa-login')" class="text-xs text-slate-400 hover:text-white">← Sudah punya akun? Login</button>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      guruLogin() {
+        return `
+          <div class="max-w-md mx-auto py-6">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-6 border-amber-500/30">
+              <div class="text-center space-y-1">
+                <div class="text-4xl">👨‍🏫</div>
+                <h2 class="font-display text-2xl font-bold text-white">Login Guru IPA</h2>
+                <p class="text-xs text-slate-400">Kelola Misi, Bank Soal HOTS, dan Monitoring Peserta Didik</p>
+              </div>
+              <form onsubmit="TeacherApp.login(event)" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">Username Guru</label>
+                  <input id="g-user" type="text" required value="guru" class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-amber-400 focus:outline-none">
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
+                  <input id="g-pass" type="password" required value="123456" class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-amber-400 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm shadow-lg transition">
+                  Masuk Dashboard Guru 🚀
+                </button>
+              </form>
+              <div class="text-center pt-2">
+                <button onclick="App.go('landing')" class="text-xs text-slate-400 hover:text-white">← Kembali ke Beranda</button>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      siswaMap() {
+        const s = Store.getStudent(App.currentUser.username);
+        const completedCount = Store.data.missions.filter(m => (s.scores[m.id] || 0) >= m.passingGrade).length;
+        const pct = Math.round((completedCount / Store.data.missions.length) * 100);
+
+        return `
+          <div class="space-y-6">
+            <!-- Profile & Progress Banner -->
+            <div class="glass-card rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+              <div class="space-y-2">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 text-cyan-300 text-xs font-bold">
+                  Kelas ${s.kelas} • Agen Listrik Junior
+                </div>
+                <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white">Halo, ${s.name}! ⚡</h2>
+                <p class="text-xs sm:text-sm text-slate-400">Selesaikan setiap misi secara berurutan dengan nilai Post Test minimal <strong class="text-emerald-400">90</strong> untuk membuka misi berikutnya.</p>
+                <div class="pt-1 max-w-md">
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span class="text-slate-300">Progres Ketuntasan Misi</span>
+                    <span class="text-emerald-400">${completedCount}/${Store.data.missions.length} Misi (${pct}%)</span>
+                  </div>
+                  <div class="h-3 rounded-full bg-slate-800 overflow-hidden">
+                    <div class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 rounded-full transition-all" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-3">
+                <button onclick="App.go('siswa-pretest')" class="px-4 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition">
+                  🧪 Pretest Four-Tier ${s.pretest.done ? '(Tuntas ✅)' : '(Wajib)'}
+                </button>
+                <button onclick="App.go('siswa-reflection')" class="px-4 py-3 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-bold text-xs sm:text-sm transition">
+                  💬 Refleksi &amp; ARCS ${s.reflection.done ? '(Terkirim ✅)' : ''}
+                </button>
+              </div>
+            </div>
+
+            <!-- 5 Mission RPG Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              ${Store.data.missions.map((m, idx) => {
+                const prevDone = idx === 0 || (s.scores[Store.data.missions[idx - 1].id] || 0) >= Store.data.missions[idx - 1].passingGrade;
+                const score = s.scores[m.id];
+                const passed = score !== null && score >= m.passingGrade;
+                const statusBadge = passed
+                  ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">🏆 Tuntas (${score})</span>`
+                  : prevDone
+                    ? `<span class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 text-[11px] font-bold">🔓 Terbuka ${score !== null ? `(Skor: ${score})` : ''}</span>`
+                    : `<span class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-[11px] font-bold">🔒 Terkunci</span>`;
+                return `
+                  <button onclick="StudentApp.openMission(${m.id})" class="glass-card rounded-3xl p-5 text-left flex flex-col justify-between gap-4 transition-all ${prevDone ? 'hover:border-cyan-400/60 hover:-translate-y-1' : 'opacity-70 hover:border-rose-500/50'}">
+                    <div class="space-y-3">
+                      <div class="flex items-center justify-between">
+                        <span class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-2xl">${m.icon}</span>
+                        ${statusBadge}
+                      </div>
+                      <div>
+                        <div class="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">${m.code}</div>
+                        <h3 class="font-display text-lg font-bold text-white leading-snug mt-0.5">${m.title}</h3>
+                        <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">${m.shortDesc}</p>
+                      </div>
+                    </div>
+                    <div class="pt-3 border-t border-slate-800 flex items-center justify-between text-xs font-bold ${prevDone ? 'text-cyan-300' : 'text-rose-400'}">
+                      <span>${prevDone ? (passed ? 'Ulangi / Review Misi' : 'Mulai Misi Sekarang') : 'Selesaikan Misi Sebelumnya'}</span>
+                      <span>${prevDone ? '→' : '🔒'}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      },
+
+      siswaPretest() {
+        const s = Store.getStudent(App.currentUser.username);
+        return `
+          <div class="max-w-3xl mx-auto space-y-6">
+            <div class="flex items-center justify-between">
+              <button onclick="App.go('siswa-map')" class="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white">← Kembali ke Peta Misi</button>
+              <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">Four-Tier Diagnostic Test</span>
+            </div>
+
+            <div class="glass-card rounded-3xl p-6 space-y-3">
+              <h2 class="font-display text-2xl font-bold text-white">🧪 Pretest Diagnostik Four-Tier</h2>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">Tes ini memetakan pemahaman awal dan miskonsepsi kamu pada 6 indikator Listrik Dinamis. Jawablah dengan jujur pada 4 tingkat (Konsep, Keyakinan, Alasan, dan Keyakinan Alasan).</p>
+              ${s.pretest.done ? `
+                <div class="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200">
+                  <strong>Status:</strong> Kamu sudah mengerjakan Pretest! Profil dominan: <strong class="text-amber-300">${s.pretest.category}</strong>
+                  (PK: ${s.pretest.summary.PK}, TS: ${s.pretest.summary.TS}, M: ${s.pretest.summary.M}, TPK: ${s.pretest.summary.TPK}). Kamu tetap boleh mengerjakan ulang di bawah.
+                </div>
+              ` : ''}
+            </div>
+
+            <form onsubmit="StudentApp.submitPretest(event)" class="space-y-5">
+              ${Store.data.pretestQuestions.map((q, idx) => `
+                <div class="glass-card rounded-2xl p-5 space-y-4">
+                  <div class="flex items-center justify-between">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold">Soal ${idx + 1}</span>
+                    <span class="text-[11px] text-amber-300 font-semibold">${q.indicator}</span>
+                  </div>
+                  <!-- Tier 1 -->
+                  <div class="space-y-2">
+                    <p class="text-sm font-bold text-white">Tier 1 (Konsep): ${q.t1}</p>
+                    ${q.t1Opts.map((opt, oi) => `
+                      <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 cursor-pointer text-xs text-slate-200">
+                        <input type="radio" name="ft_t1_${idx}" value="${oi}" required class="mt-0.5 accent-cyan-400">
+                        <span>${opt}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                  <!-- Tier 2 -->
+                  <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold text-cyan-300">Tier 2: Apakah kamu yakin dengan jawaban Tier 1?</span>
+                    <div class="flex gap-4">
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="ft_t2_${idx}" value="1" required class="accent-emerald-400"> Yakin</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="ft_t2_${idx}" value="0" required class="accent-rose-400"> Tidak Yakin</label>
+                    </div>
+                  </div>
+                  <!-- Tier 3 -->
+                  <div class="space-y-2">
+                    <p class="text-sm font-bold text-white">Tier 3 (Alasan): ${q.t3}</p>
+                    ${q.t3Opts.map((opt, oi) => `
+                      <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 cursor-pointer text-xs text-slate-200">
+                        <input type="radio" name="ft_t3_${idx}" value="${oi}" required class="mt-0.5 accent-amber-400">
+                        <span>${opt}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                  <!-- Tier 4 -->
+                  <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold text-amber-300">Tier 4: Apakah kamu yakin dengan alasan Tier 3?</span>
+                    <div class="flex gap-4">
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="ft_t4_${idx}" value="1" required class="accent-emerald-400"> Yakin</label>
+                      <label class="flex items-center gap-1.5 cursor-pointer"><input type="radio" name="ft_t4_${idx}" value="0" required class="accent-rose-400"> Tidak Yakin</label>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+              <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-cyan-500 hover:from-amber-400 hover:to-cyan-400 text-slate-950 font-bold text-sm shadow-lg transition">
+                Analisis Profil Pemahaman Four-Tier 🧪
+              </button>
+            </form>
+          </div>
+        `;
+      },
+
+      siswaMission() {
+        const m = Store.getMission(App.activeMissionId);
+        const steps = [
+          { num: 1, label: '1. Konsep & Animasi' },
+          { num: 2, label: '2. Simulator PhET & Lab' },
+          { num: 3, label: '3. Contoh Soal HOTS' },
+          { num: 4, label: '4. Post Test (10 Soal)' }
+        ];
+        let stepHtml = '';
+        if (App.activeStep === 1) stepHtml = this.missionStep1(m);
+        else if (App.activeStep === 2) stepHtml = this.missionStep2(m);
+        else if (App.activeStep === 3) stepHtml = this.missionStep3(m);
+        else stepHtml = this.missionStep4(m);
+
+        return `
+          <div class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <button onclick="App.go('siswa-map')" class="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white">← Peta Misi</button>
+              <div class="flex items-center gap-2">
+                <span class="text-2xl">${m.icon}</span>
+                <span class="font-display font-bold text-sm sm:text-base text-white">${m.code}: ${m.title}</span>
+              </div>
+            </div>
+
+            <!-- 4-Step Progress Bar -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${steps.map(st => `
+                <button onclick="StudentApp.setStep(${st.num})" class="p-3 rounded-xl text-xs font-bold border transition text-center ${App.activeStep === st.num ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-lg' : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-cyan-500/40'}">
+                  ${st.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Step Content -->
+            <div class="glass-card rounded-3xl p-5 sm:p-7">
+              ${stepHtml}
+            </div>
+          </div>
+        `;
+      },
+
+      missionStep1(m) {
+        return `
+          <div class="space-y-6">
+            <div class="p-5 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-sky-500/5 border border-cyan-500/30 space-y-2">
+              <div class="text-xs font-bold text-cyan-300 uppercase tracking-wider">🗺️ Briefing Misi (Problem Based Learning)</div>
+              <p class="text-sm text-slate-100 leading-relaxed">${m.pblNarrative}</p>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="font-display text-lg font-bold text-white">📘 Konsep Dasar &amp; Teori</h3>
+              <p class="text-sm text-slate-300 leading-relaxed">${m.theory}</p>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/40 flex items-start gap-3">
+              <span class="text-2xl">🚨</span>
+              <div class="text-xs sm:text-sm text-rose-100 leading-relaxed">
+                <strong class="text-rose-300 block mb-0.5">Diagnostic Alert — Awas Miskonsepsi!</strong>
+                ${m.misconceptionAlert}
+              </div>
+            </div>
+
+            ${SimAnim.render(m.id)}
+
+            <div class="flex justify-end pt-2">
+              <button onclick="StudentApp.setStep(2)" class="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">
+                Lanjut ke Simulator PhET &amp; Lab Diagnostik →
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      missionStep2(m) {
+        return `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display text-xl font-bold text-white">🔬 Simulator PhET: DC Circuit Construction Kit</h3>
+                <p class="text-xs text-slate-400 mt-0.5">${m.phetGuide}</p>
+              </div>
+              <a href="https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_in.html" target="_blank" rel="noopener noreferrer"
+                class="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold shrink-0 text-center">
+                ↗ Buka Layar Penuh
+              </a>
+            </div>
+
+            <div class="rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 aspect-video w-full">
+              <iframe src="https://phet.colorado.edu/sims/html/circuit-construction-kit-dc/latest/circuit-construction-kit-dc_in.html"
+                class="w-full h-full border-0" allowfullscreen title="PhET DC Circuit Simulator"></iframe>
+            </div>
+
+            <!-- Lab Diagnostik Mini Real-Time (Offline-Ready) -->
+            <div class="p-5 rounded-2xl bg-slate-900/90 border border-cyan-500/30 space-y-4">
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold">⚡ Lab Diagnostik Real-Time</span>
+                <span class="text-xs text-slate-400">Uji keputusan eksperimenmu!</span>
+              </div>
+              <p class="text-sm font-semibold text-white">${m.miniLab.prompt}</p>
+              <div class="space-y-2.5">
+                ${m.miniLab.options.map((opt, idx) => `
+                  <button type="button" onclick="StudentApp.checkMiniLab(${m.id}, ${idx})"
+                    class="w-full text-left p-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 hover:border-cyan-400 text-xs sm:text-sm text-slate-200 transition">
+                    <strong class="text-cyan-400 mr-2">${String.fromCharCode(65 + idx)}.</strong> ${opt.label}
+                  </button>
+                `).join('')}
+              </div>
+              <div id="minilab-feedback" class="hidden"></div>
+            </div>
+
+            <div class="flex justify-between pt-2">
+              <button onclick="StudentApp.setStep(1)" class="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">← Kembali</button>
+              <button onclick="StudentApp.setStep(3)" class="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm transition">
+                Lanjut ke Contoh Soal HOTS →
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      missionStep3(m) {
+        return `
+          <div class="space-y-6">
+            <div>
+              <h3 class="font-display text-xl font-bold text-white">🧠 Latihan Contoh Soal HOTS Interaktif</h3>
+              <p class="text-xs text-slate-400 mt-1">Coba jawab 2 contoh soal HOTS berikut untuk mendapatkan umpan balik Diagnostic Scaffolding sebelum Post Test.</p>
+            </div>
+
+            <div class="space-y-5">
+              ${m.hotsExamples.map((ex, ei) => `
+                <div class="p-5 rounded-2xl bg-slate-900/80 border border-slate-700 space-y-3">
+                  <span class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-bold">Contoh HOTS ${ei + 1}</span>
+                  <p class="text-sm font-semibold text-white leading-relaxed">${ex.question}</p>
+                  <div class="space-y-2">
+                    ${ex.options.map((opt, oi) => `
+                      <button type="button" onclick="StudentApp.checkHotsExample(${m.id}, ${ei}, ${oi})"
+                        class="w-full text-left p-3 rounded-xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700 hover:border-amber-400 text-xs sm:text-sm text-slate-200 transition">
+                        <strong class="text-amber-400 mr-2">${String.fromCharCode(65 + oi)}.</strong> ${opt}
+                      </button>
+                    `).join('')}
+                  </div>
+                  <div id="hots-fb-${ei}" class="hidden"></div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="flex justify-between pt-2">
+              <button onclick="StudentApp.setStep(2)" class="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">← Kembali</button>
+              <button onclick="StudentApp.setStep(4)" class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-bold text-sm shadow-lg transition">
+                Mulai Post Test HOTS (10 Soal) 🏆
+              </button>
+            </div>
+          </div>
+        `;
+      },
+
+      missionStep4(m) {
+        const typeLabels = {
+          pg: 'Pilihan Ganda',
+          bs: 'Benar / Salah',
+          pgk: 'PG Kompleks (>1 Jawaban)',
+          match: 'Menjodohkan',
+          phet: 'Simulasi PhET'
+        };
+        const stimBadges = {
+          cerita: '📖 Cerita',
+          gambar: '🖼️ Gambar',
+          tabel: '📊 Tabel',
+          grafik: '📈 Grafik'
+        };
+        return `
+          <div class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-800">
+              <div>
+                <h3 class="font-display text-xl font-bold text-white">🏆 Post Test HOTS ${m.code}</h3>
+                <p class="text-xs text-slate-400">Capai nilai minimal <strong class="text-emerald-400">${m.passingGrade}</strong> (9 dari 10 soal benar) untuk menuntaskan misi ini!</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-bold self-start">${m.postTest.length} Soal HOTS • 10 Poin/Soal</span>
+            </div>
+
+            <!-- Navigasi Pill Nomor Soal 1-10 -->
+            <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800">
+              <div class="text-[11px] text-slate-400 font-semibold mb-2">Navigasi Nomor Soal (Hijau = Sudah Dijawab):</div>
+              <div class="flex flex-wrap gap-2">
+                ${m.postTest.map((_, qi) => `
+                  <a href="#soal-box-${qi}" id="nav-pill-${qi}"
+                    class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 hover:border-cyan-400 transition">
+                    ${qi + 1}
+                  </a>
+                `).join('')}
+              </div>
+            </div>
+
+            <form id="posttest-form" onsubmit="StudentApp.submitPostTest(event, ${m.id})" class="space-y-5">
+              ${m.postTest.map((q, qi) => `
+                <div id="soal-box-${qi}" class="p-5 rounded-2xl bg-slate-900/80 border border-slate-700/80 space-y-3 scroll-mt-20">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-lg bg-cyan-500/20 text-cyan-300 text-xs font-bold">Soal ${qi + 1}</span>
+                      <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-[11px] font-bold">${typeLabels[q.type] || 'HOTS'}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">HOTS ${q.hots || 'C4'}</span>
+                      <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold">${stimBadges[q.stimType] || '📖 Cerita'}</span>
+                    </div>
+                  </div>
+
+                  ${q.stimContent ? `
+                    <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-300 leading-relaxed overflow-x-auto">
+                      ${q.stimContent}
+                    </div>
+                  ` : ''}
+
+                  <p class="text-sm font-semibold text-white leading-relaxed">${q.q}</p>
+
+                  ${q.type === 'match' ? `
+                    <div class="space-y-2.5 pt-1">
+                      ${q.pairs.map((p, pi) => `
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl bg-slate-800/70 border border-slate-700/60">
+                          <span class="flex-1 text-xs font-medium text-cyan-200">${pi + 1}. ${p.left}</span>
+                          <select name="ptq_${qi}_m_${pi}" required onchange="StudentApp.markAnswered(${qi})"
+                            class="sm:w-64 px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-xs text-white focus:border-cyan-400 focus:outline-none">
+                            <option value="">-- Pilih Pasangan --</option>
+                            ${q.matchOptions.map(opt => `<option value="${opt.replace(/"/g, '&quot;')}">${opt}</option>`).join('')}
+                          </select>
+                        </div>
+                      `).join('')}
+                    </div>
+                  ` : `
+                    <div class="space-y-2">
+                      ${q.options.map((opt, oi) => {
+                        const inputType = q.type === 'pgk' ? 'checkbox' : 'radio';
+                        return `
+                          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-800/70 hover:bg-slate-800 cursor-pointer text-xs sm:text-sm text-slate-200 transition">
+                            <input type="${inputType}" name="ptq_${qi}" value="${oi}" ${inputType === 'radio' ? 'required' : ''} onchange="StudentApp.markAnswered(${qi})" class="mt-0.5 accent-cyan-400">
+                            <span>${opt}</span>
+                          </label>
+                        `;
+                      }).join('')}
+                    </div>
+                  `}
+                </div>
+              `).join('')}
+
+              <div class="flex justify-between items-center pt-3">
+                <button type="button" onclick="StudentApp.setStep(3)" class="px-5 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">← Kembali</button>
+                <button type="submit" class="px-7 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-bold text-sm shadow-lg transition">
+                  Kumpulkan Jawaban Post Test ✅
+                </button>
+              </div>
+            </form>
+
+            <div id="posttest-result" class="hidden"></div>
+          </div>
+        `;
+      },
+
+      siswaReflection() {
+        const s = Store.getStudent(App.currentUser.username);
+        return `
+          <div class="max-w-3xl mx-auto space-y-6">
+            <div class="flex items-center justify-between">
+              <button onclick="App.go('siswa-map')" class="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 hover:text-white">← Kembali ke Peta Misi</button>
+              <span class="px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-bold">Angket Minat ARCS Keller</span>
+            </div>
+            <div class="glass-card rounded-3xl p-6 space-y-5">
+              <div>
+                <h2 class="font-display text-2xl font-bold text-white">💬 Refleksi Pembelajaran &amp; Media GPS</h2>
+                <p class="text-xs text-slate-400 mt-1">Berikan penilaian jujur skala 1 (Sangat Tidak Setuju) sampai 5 (Sangat Setuju). Hasil akan langsung dikirim ke akun Guru IPA.</p>
+              </div>
+              <form onsubmit="StudentApp.submitReflection(event)" class="space-y-4">
+                ${Store.data.arcsQuestions.map((q, qi) => `
+                  <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+                    <p class="text-xs sm:text-sm font-medium text-slate-100">${qi + 1}. ${q}</p>
+                    <div class="flex flex-wrap gap-3 text-xs">
+                      ${[1, 2, 3, 4, 5].map(val => `
+                        <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 cursor-pointer">
+                          <input type="radio" name="arcs_${qi}" value="${val}" required class="accent-cyan-400">
+                          <span class="font-bold text-cyan-300">${val}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+                <div>
+                  <label class="block text-xs font-bold text-slate-300 mb-1.5">Catatan Refleksi / Kesan &amp; Pesan untuk Guru:</label>
+                  <textarea id="ref-note" rows="3" required placeholder="Tuliskan konsep baru yang kamu pahami atau saran untuk aplikasi GPS..." class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:border-cyan-400 focus:outline-none">${s.reflection.note || ''}</textarea>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-bold text-sm shadow-lg transition">
+                  Kirim Refleksi ke Akun Guru 📤
+                </button>
+              </form>
+            </div>
+          </div>
+        `;
+      },
+
+      guruDashboard() {
+        const tabs = [
+          ...Store.data.missions.map(m => ({ id: m.id, label: `${m.icon} ${m.code}` })),
+          { id: 6, label: '📊 Tab 6: Refleksi & Monitoring' }
+        ];
+        return `
+          <div class="space-y-6">
+            <!-- Top Bar Token & Quick Actions -->
+            <div class="glass-card rounded-3xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-amber-500/30">
+              <div>
+                <h2 class="font-display text-2xl font-bold text-white">👨‍🏫 Dashboard Guru IPA — MTs. N 1 Boalemo</h2>
+                <p class="text-xs text-slate-400">Kelola 5 Misi Pembelajaran, Bank Soal Post Test HOTS, Angket ARCS, dan Monitoring Siswa.</p>
+              </div>
+              <form onsubmit="TeacherApp.saveToken(event)" class="flex items-center gap-2">
+                <label class="text-xs font-bold text-amber-300">Token Kelas:</label>
+                <input id="g-token-input" type="text" value="${Store.data.classToken}" required class="w-32 px-3 py-2 rounded-xl bg-slate-900 border border-amber-500/50 text-xs font-bold uppercase text-amber-300 focus:outline-none">
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs">Simpan</button>
+              </form>
+            </div>
+
+            <!-- 6 Main Tabs -->
+            <div class="flex flex-wrap gap-2">
+              ${tabs.map(t => `
+                <button onclick="TeacherApp.setTab(${t.id})" class="px-4 py-2.5 rounded-xl text-xs font-bold border transition ${App.guruTab === t.id ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg' : 'bg-slate-900/80 text-slate-300 border-slate-800 hover:border-amber-500/40'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <!-- Active Tab Body -->
+            <div class="glass-card rounded-3xl p-5 sm:p-7">
+              ${App.guruTab <= 5 ? this.guruMissionTab(Store.getMission(App.guruTab)) : this.guruTab6()}
+            </div>
+          </div>
+        `;
+      },
+
+      guruMissionTab(m) {
+        return `
+          <div class="space-y-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+              <div>
+                <h3 class="font-display text-xl font-bold text-white">${m.icon} Editor Konten ${m.code}: ${m.title}</h3>
+                <p class="text-xs text-slate-400">Perubahan yang disimpan akan langsung muncul pada tampilan Role Siswa.</p>
+              </div>
+              <button onclick="TeacherApp.resetMission(${m.id})" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold">
+                🔄 Reset Default Misi
+              </button>
+            </div>
+
+            <form onsubmit="TeacherApp.saveMission(event, ${m.id})" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-300 mb-1">Judul Misi</label>
+                <input id="gm-title" type="text" value="${m.title.replace(/"/g, '&quot;')}" required class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-cyan-300 mb-1">Narasi Problem Based Learning (PBL)</label>
+                <textarea id="gm-pbl" rows="3" required class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white">${m.pblNarrative}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-300 mb-1">Teori &amp; Konsep Dasar</label>
+                <textarea id="gm-theory" rows="3" required class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white">${m.theory}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-rose-300 mb-1">Peringatan Awas Miskonsepsi</label>
+                <textarea id="gm-misc" rows="2" required class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-rose-500/40 text-xs sm:text-sm text-white">${m.misconceptionAlert}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-amber-300 mb-1">Contoh Soal HOTS 1 (Pertanyaan)</label>
+                <textarea id="gm-hots1" rows="2" required class="w-full px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white">${m.hotsExamples[0].question}</textarea>
+              </div>
+              <button type="submit" class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg transition">
+                💾 Simpan Perubahan ${m.code}
+              </button>
+            </form>
+
+            <!-- Monitoring Siswa Khusus Misi Ini -->
+            <div class="pt-6 border-t border-slate-800 space-y-3">
+              <h4 class="font-display text-base font-bold text-cyan-300">📋 Monitoring Progres &amp; Hasil Pretest/Posttest — ${m.code}</h4>
+              <div class="overflow-x-auto rounded-2xl border border-slate-800">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-900 text-slate-300 uppercase">
+                    <tr>
+                      <th class="p-3">Nama Siswa</th>
+                      <th class="p-3">Kelas</th>
+                      <th class="p-3">Profil Pretest Four-Tier</th>
+                      <th class="p-3">Nilai Post Test ${m.code}</th>
+                      <th class="p-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800 bg-slate-950/60">
+                    ${Store.data.students.map(s => {
+                      const sc = s.scores[m.id];
+                      const ok = sc !== null && sc >= m.passingGrade;
+                      return `
+                        <tr>
+                          <td class="p-3 font-semibold text-white">${s.name}</td>
+                          <td class="p-3 text-slate-400">${s.kelas}</td>
+                          <td class="p-3 text-amber-300">${s.pretest.done ? s.pretest.category : 'Belum Pretest'}</td>
+                          <td class="p-3 font-bold ${ok ? 'text-emerald-400' : 'text-slate-300'}">${sc !== null ? sc : '-'}</td>
+                          <td class="p-3">${ok ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">Tuntas</span>' : '<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400">Belum Tuntas</span>'}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+      },
+
+      guruTab6() {
+        const students = Store.data.students;
+        const totalS = students.length || 1;
+        const ftCounts = { PK: 0, TS: 0, M: 0, TPK: 0 };
+        students.forEach(s => {
+          if (s.pretest.done) {
+            ftCounts.PK += s.pretest.summary.PK;
+            ftCounts.TS += s.pretest.summary.TS;
+            ftCounts.M += s.pretest.summary.M;
+            ftCounts.TPK += s.pretest.summary.TPK;
+          }
+        });
+        const ftTotal = (ftCounts.PK + ftCounts.TS + ftCounts.M + ftCounts.TPK) || 1;
+
+        return `
+          <div class="space-y-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+              <div>
+                <h3 class="font-display text-xl font-bold text-white">📊 Rekapitulasi, Bank Soal HOTS &amp; Refleksi ARCS</h3>
+                <p class="text-xs text-slate-400">Pantau ketuntasan kelas, edit 50 soal Post Test HOTS, kelola angket ARCS, dan export CSV untuk olah data tesis.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="TeacherApp.exportCSV()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow">
+                  📥 Export Rekap ke CSV
+                </button>
+                <button onclick="TeacherApp.resetDemoData()" class="px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-xs">
+                  🔄 Reset Data Demo
+                </button>
+              </div>
+            </div>
+
+            <!-- Visual Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+                <h4 class="text-xs font-bold text-amber-300 uppercase">Distribusi Kategori Four-Tier Pretest</h4>
+                ${[
+                  { label: 'Paham Konsep (PK)', val: ftCounts.PK, col: 'bg-emerald-500' },
+                  { label: 'Tahu Sebagian (TS)', val: ftCounts.TS, col: 'bg-cyan-500' },
+                  { label: 'Miskonsepsi (M)', val: ftCounts.M, col: 'bg-amber-500' },
+                  { label: 'Tidak Paham (TPK)', val: ftCounts.TPK, col: 'bg-rose-500' }
+                ].map(b => {
+                  const p = Math.round((b.val / ftTotal) * 100);
+                  return `
+                    <div class="space-y-1 text-xs">
+                      <div class="flex justify-between text-slate-300"><span>${b.label}</span><span class="font-bold">${p}%</span></div>
+                      <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${b.col}" style="width:${p}%"></div></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
+                <h4 class="text-xs font-bold text-cyan-300 uppercase">Persentase Ketuntasan Post Test per Misi (≥ 90)</h4>
+                ${Store.data.missions.map(m => {
+                  const done = students.filter(s => (s.scores[m.id] || 0) >= m.passingGrade).length;
+                  const p = Math.round((done / totalS) * 100);
+                  return `
+                    <div class="space-y-1 text-xs">
+                      <div class="flex justify-between text-slate-300"><span>${m.code}</span><span class="font-bold text-emerald-400">${done}/${students.length} Siswa (${p}%)</span></div>
+                      <div class="h-2.5 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style="width:${p}%"></div></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Tabel Rekap Lengkap Seluruh Siswa -->
+            <div class="space-y-2">
+              <h4 class="font-display text-base font-bold text-white">👥 Rekap Nilai &amp; Status Seluruh Peserta Didik (${students.length} Siswa)</h4>
+              <div class="overflow-x-auto rounded-2xl border border-slate-800">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-900 text-slate-300 uppercase">
+                    <tr>
+                      <th class="p-3">Nama</th><th class="p-3">Kelas</th><th class="p-3">Pretest</th>
+                      <th class="p-3">M1</th><th class="p-3">M2</th><th class="p-3">M3</th><th class="p-3">M4</th><th class="p-3">M5</th>
+                      <th class="p-3">ARCS (1-5)</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800 bg-slate-950/60">
+                    ${students.map(s => `
+                      <tr>
+                        <td class="p-3 font-semibold text-white">${s.name}</td>
+                        <td class="p-3 text-slate-400">${s.kelas}</td>
+                        <td class="p-3 text-amber-300">${s.pretest.done ? s.pretest.category : '-'}</td>
+                        ${[1, 2, 3, 4, 5].map(id => `<td class="p-3 font-bold ${(s.scores[id] || 0) >= 90 ? 'text-emerald-400' : 'text-slate-400'}">${s.scores[id] ?? '-'}</td>`).join('')}
+                        <td class="p-3 font-bold text-cyan-300">${s.reflection.done ? s.reflection.avg.toFixed(1) : '-'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Editor Bank Soal Post Test HOTS (50 Soal) -->
+            <div class="pt-6 border-t border-slate-800 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h4 class="font-display text-base font-bold text-cyan-300">📝 Editor Bank Soal Post Test HOTS (10 Soal / Misi)</h4>
+                  <p class="text-xs text-slate-400">Pilih misi untuk melihat dan mengedit teks stimulus, pertanyaan, opsi, dan remediasi.</p>
+                </div>
+                <select onchange="TeacherApp.renderQuestionEditor(Number(this.value))" class="px-4 py-2 rounded-xl bg-slate-900 border border-cyan-500/50 text-xs font-bold text-cyan-300">
+                  <option value="">-- Pilih Misi (1-5) --</option>
+                  ${Store.data.missions.map(m => `<option value="${m.id}">${m.code}: ${m.title}</option>`).join('')}
+                </select>
+              </div>
+              <div id="guru-q-editor"></div>
+            </div>
+
+            <!-- Editor Angket Refleksi ARCS & Daftar Respon Siswa -->
+            <div class="pt-6 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="space-y-3">
+                <h4 class="font-display text-base font-bold text-amber-300">⚙️ Editor Pernyataan Angket ARCS</h4>
+                <div class="space-y-2">
+                  ${Store.data.arcsQuestions.map((q, qi) => `
+                    <div class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+                      <span class="flex-1 text-slate-200">${qi + 1}. ${q}</span>
+                      <button onclick="TeacherApp.deleteArcs(${qi})" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 font-bold">✕</button>
+                    </div>
+                  `).join('')}
+                </div>
+                <form onsubmit="TeacherApp.addArcs(event)" class="flex gap-2">
+                  <input id="new-arcs" type="text" required placeholder="Tambah pernyataan angket ARCS baru..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">+ Tambah</button>
+                </form>
+              </div>
+
+              <div class="space-y-3">
+                <h4 class="font-display text-base font-bold text-emerald-300">💬 Catatan Refleksi Masuk dari Siswa</h4>
+                <div class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  ${students.filter(s => s.reflection.done).map(s => `
+                    <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 text-xs space-y-1">
+                      <div class="flex justify-between font-bold">
+                        <span class="text-white">${s.name} (${s.kelas})</span>
+                        <span class="text-amber-300">⭐ ${s.reflection.avg.toFixed(1)} / 5.0</span>
+                      </div>
+                      <p class="text-slate-300 italic">"${s.reflection.note}"</p>
+                    </div>
+                  `).join('') || '<p class="text-xs text-slate-500">Belum ada refleksi masuk.</p>'}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    };
+
+    /*************************************************************************
+     * 9. STUDENT CONTROLLER
+     *************************************************************************/
+    const StudentApp = {
+      login(e) {
+        e.preventDefault();
+        const user = document.getElementById('s-user').value.trim();
+        const pass = document.getElementById('s-pass').value.trim();
+        const token = document.getElementById('s-token').value.trim().toUpperCase();
+
+        if (token !== Store.data.classToken.toUpperCase()) {
+          AudioFX.alarm();
+          UI.toast(`Token Kelas salah! Hubungi Guru IPA untuk token aktif.`, 'error');
+          return;
+        }
+        const s = Store.getStudent(user);
+        if (!s || s.password !== pass) {
+          AudioFX.alarm();
+          UI.toast('Username atau Password tidak cocok!', 'error');
+          return;
+        }
+        AudioFX.success();
+        App.currentUser = { role: 'siswa', username: s.username, name: s.name };
+        UI.toast(`Selamat datang, ${s.name}!`, 'success');
+        App.go('siswa-map');
+      },
+
+      register(e) {
+        e.preventDefault();
+        const name = document.getElementById('r-name').value.trim();
+        const email = document.getElementById('r-email').value.trim();
+        const username = document.getElementById('r-user').value.trim();
+        const kelas = document.getElementById('r-kelas').value;
+        const password = document.getElementById('r-pass').value.trim();
+
+        if (Store.getStudent(username)) {
+          AudioFX.alarm();
+          UI.toast('Username sudah digunakan, pilih username lain!', 'error');
+          return;
+        }
+        Store.data.students.push({
+          username, password, email, name, kelas,
+          pretest: { done: false, summary: { PK: 0, TS: 0, M: 0, TPK: 0 }, category: '-' },
+          scores: { 1: null, 2: null, 3: null, 4: null, 5: null },
+          reflection: { done: false, avg: 0, note: '' }
+        });
+        Store.save();
+        AudioFX.success();
+        UI.toast('Akun berhasil didaftarkan! Silakan Login dengan Token Kelas.', 'success');
+        App.go('siswa-login');
+      },
+
+      openMission(missionId) {
+        const s = Store.getStudent(App.currentUser.username);
+        if (missionId > 1) {
+          const prevM = Store.getMission(missionId - 1);
+          const prevScore = s.scores[prevM.id] || 0;
+          if (prevScore < prevM.passingGrade) {
+            AudioFX.alarm();
+            UI.modal(
+              'Misi Masih Terkunci!',
+              `Kamu harus menuntaskan <strong>${prevM.code} (${prevM.title})</strong> terlebih dahulu dengan nilai Post Test minimal <strong class="text-emerald-400">${prevM.passingGrade}</strong>.`,
+              '🔒',
+              true
+            );
+            return;
+          }
+        }
+        App.activeMissionId = missionId;
+        App.activeStep = 1;
+        App.go('siswa-mission');
+      },
+
+      setStep(stepNum) {
+        AudioFX.click();
+        App.activeStep = stepNum;
+        App.render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      },
+
+      checkMiniLab(missionId, optIdx) {
+        const m = Store.getMission(missionId);
+        const opt = m.miniLab.options[optIdx];
+        const fb = document.getElementById('minilab-feedback');
+        fb.classList.remove('hidden');
+        if (opt.isCorrect) {
+          AudioFX.success();
+          fb.innerHTML = `<div class="p-4 rounded-xl bg-emerald-500/15 border border-emerald-500 text-xs sm:text-sm text-emerald-100"><strong class="text-emerald-300">✅ EKSPERIMEN BERHASIL:</strong> ${opt.diag}</div>`;
+        } else {
+          AudioFX.alarm();
+          fb.innerHTML = `<div class="p-4 rounded-xl bg-rose-500/15 border border-rose-500 alarm-flash text-xs sm:text-sm text-rose-100"><strong class="text-rose-300">🚨 DIAGNOSTIC SCAFFOLDING ALERT:</strong> ${opt.diag}</div>`;
+        }
+      },
+
+      checkHotsExample(missionId, exIdx, optIdx) {
+        const m = Store.getMission(missionId);
+        const ex = m.hotsExamples[exIdx];
+        const fb = document.getElementById(`hots-fb-${exIdx}`);
+        fb.classList.remove('hidden');
+        if (optIdx === ex.correctIndex) {
+          AudioFX.success();
+          fb.innerHTML = `<div class="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/50 text-xs text-emerald-100"><strong>✅ Tepat!</strong> ${ex.remediation}</div>`;
+        } else {
+          AudioFX.alarm();
+          fb.innerHTML = `<div class="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/60 text-xs text-rose-100"><strong>🚨 Belum Tepat — Remediasi:</strong> ${ex.remediation}</div>`;
+        }
+      },
+
+      markAnswered(qi) {
+        const pill = document.getElementById(`nav-pill-${qi}`);
+        if (pill) {
+          pill.className = 'w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold bg-emerald-500 text-slate-950 border border-emerald-400 transition';
+        }
+      },
+
+      submitPostTest(e, missionId) {
+        e.preventDefault();
+        const m = Store.getMission(missionId);
+        let correctCount = 0;
+        const diagCards = [];
+
+        m.postTest.forEach((q, qi) => {
+          let isRight = false;
+          if (q.type === 'pgk') {
+            const checked = Array.from(document.querySelectorAll(`input[name="ptq_${qi}"]:checked`)).map(el => Number(el.value)).sort((a, b) => a - b);
+            const ans = [...q.answer].sort((a, b) => a - b);
+            isRight = JSON.stringify(checked) === JSON.stringify(ans);
+          } else if (q.type === 'match') {
+            isRight = q.pairs.every((p, pi) => {
+              const sel = document.querySelector(`select[name="ptq_${qi}_m_${pi}"]`);
+              return sel && sel.value === p.answer;
+            });
+          } else {
+            const selected = document.querySelector(`input[name="ptq_${qi}"]:checked`);
+            isRight = selected && Number(selected.value) === q.answer;
+          }
+
+          if (isRight) correctCount++;
+          diagCards.push(`
+            <div class="p-3.5 rounded-xl border text-xs ${isRight ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100' : 'bg-rose-500/10 border-rose-500/40 text-rose-100'}">
+              <div class="font-bold mb-1 ${isRight ? 'text-emerald-300' : 'text-rose-300'}">
+                ${isRight ? '✅' : '🚨'} Soal ${qi + 1} (${q.hots || 'HOTS'}): ${isRight ? 'Benar (+10 Poin)' : 'Perlu Remediasi Miskonsepsi'}
+              </div>
+              <p class="leading-relaxed">${q.diag}</p>
+            </div>
+          `);
+        });
+
+        const score = Math.round((correctCount / m.postTest.length) * 100);
+        const s = Store.getStudent(App.currentUser.username);
+        if (s.scores[missionId] === null || score > s.scores[missionId]) {
+          s.scores[missionId] = score;
+          Store.save();
+        }
+
+        const passed = score >= m.passingGrade;
+        const resBox = document.getElementById('posttest-result');
+        resBox.classList.remove('hidden');
+
+        if (passed) {
+          AudioFX.levelUp();
+          const hasNext = missionId < Store.data.missions.length;
+          resBox.innerHTML = `
+            <div class="p-6 rounded-2xl bg-emerald-500/15 border border-emerald-500 space-y-4">
+              <div class="text-center space-y-2">
+                <div class="text-5xl">🏆</div>
+                <h3 class="font-display text-2xl font-bold text-emerald-300">SELAMAT! MISI TUNTAS!</h3>
+                <p class="text-sm text-white">Nilai Post Test kamu: <span class="text-2xl font-extrabold text-amber-400">${score}</span> (${correctCount}/${m.postTest.length} Benar • Passing Grade: ${m.passingGrade})</p>
+                <div class="pt-2 flex flex-wrap justify-center gap-3">
+                  <button onclick="App.go('siswa-map')" class="px-5 py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs">Kembali ke Peta Misi</button>
+                  ${hasNext ? `<button onclick="StudentApp.openMission(${missionId + 1})" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">Lanjut ke Misi ${missionId + 1} 🚀</button>` :
+                    `<button onclick="App.go('siswa-reflection')" class="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm shadow-lg">Isi Refleksi Akhir 💬</button>`}
+                </div>
+              </div>
+              <div class="pt-4 border-t border-emerald-500/30 space-y-2">
+                <div class="text-xs font-bold text-cyan-300 uppercase">📋 Diagnostic Scaffolding &amp; Pembahasan Lengkap (10 Soal):</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${diagCards.join('')}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          AudioFX.alarm();
+          resBox.innerHTML = `
+            <div class="p-6 rounded-2xl bg-rose-500/15 border border-rose-500 space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <span class="text-4xl">🚨</span>
+                  <div>
+                    <h3 class="font-display text-xl font-bold text-rose-300">Belum Mencapai Passing Grade (${m.passingGrade})</h3>
+                    <p class="text-sm text-white">Nilai kamu: <strong class="text-amber-400 text-lg">${score}</strong> (${correctCount}/${m.postTest.length} Benar). Pelajari remediasi di bawah lalu coba lagi!</p>
+                  </div>
+                </div>
+                <button onclick="StudentApp.setStep(4)" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0">
+                  🔄 Coba Ulang Post Test
+                </button>
+              </div>
+              <div class="pt-3 border-t border-rose-500/30 space-y-2">
+                <div class="text-xs font-bold text-amber-300 uppercase">📌 Diagnostic Scaffolding Remediasi Miskonsepsi (10 Soal):</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${diagCards.join('')}</div>
+              </div>
+            </div>
+          `;
+        }
+        resBox.scrollIntoView({ behavior: 'smooth' });
+      },
+
+      submitPretest(e) {
+        e.preventDefault();
+        const summary = { PK: 0, TS: 0, M: 0, TPK: 0 };
+        Store.data.pretestQuestions.forEach((q, idx) => {
+          const t1 = Number(document.querySelector(`input[name="ft_t1_${idx}"]:checked`).value) === q.t1Ans;
+          const t2 = Number(document.querySelector(`input[name="ft_t2_${idx}"]:checked`).value) === 1;
+          const t3 = Number(document.querySelector(`input[name="ft_t3_${idx}"]:checked`).value) === q.t3Ans;
+          const t4 = Number(document.querySelector(`input[name="ft_t4_${idx}"]:checked`).value) === 1;
+
+          if (t1 && t2 && t3 && t4) summary.PK++;
+          else if (!t1 && t2 && !t3 && t4) summary.M++;
+          else if (t1 || t3) summary.TS++;
+          else summary.TPK++;
+        });
+
+        let dom = 'Tahu Sebagian (TS)';
+        if (summary.PK >= summary.M && summary.PK >= summary.TS && summary.PK >= summary.TPK) dom = 'Paham Konsep (PK)';
+        else if (summary.M >= summary.TS && summary.M >= summary.TPK) dom = 'Miskonsepsi (M)';
+        else if (summary.TPK > summary.TS) dom = 'Tidak Paham Konsep (TPK)';
+
+        const s = Store.getStudent(App.currentUser.username);
+        s.pretest = { done: true, summary, category: dom };
+        Store.save();
+        AudioFX.success();
+        UI.modal(
+          'Hasil Analisis Pretest Four-Tier',
+          `Profil dominan kamu: <strong class="text-amber-300">${dom}</strong>.<br><br>Rincian 6 Indikator:<br>• Paham Konsep (PK): <strong>${summary.PK}</strong><br>• Tahu Sebagian (TS): <strong>${summary.TS}</strong><br>• Miskonsepsi (M): <strong>${summary.M}</strong><br>• Tidak Paham (TPK): <strong>${summary.TPK}</strong><br><br>Data telah tersimpan di Dashboard Guru!`,
+          '🧪'
+        );
+        App.go('siswa-map');
+      },
+
+      submitReflection(e) {
+        e.preventDefault();
+        let sum = 0;
+        Store.data.arcsQuestions.forEach((_, qi) => {
+          sum += Number(document.querySelector(`input[name="arcs_${qi}"]:checked`).value);
+        });
+        const avg = sum / (Store.data.arcsQuestions.length || 1);
+        const note = document.getElementById('ref-note').value.trim();
+        const s = Store.getStudent(App.currentUser.username);
+        s.reflection = { done: true, avg, note };
+        Store.save();
+        AudioFX.levelUp();
+        UI.toast('Refleksi & Angket ARCS berhasil dikirim ke Guru!', 'success');
+        App.go('siswa-map');
+      }
+    };
+
+    /*************************************************************************
+     * 10. TEACHER CONTROLLER
+     *************************************************************************/
+    const TeacherApp = {
+      login(e) {
+        e.preventDefault();
+        const user = document.getElementById('g-user').value.trim();
+        const pass = document.getElementById('g-pass').value.trim();
+        if (user === 'guru' && pass === '123456') {
+          AudioFX.success();
+          App.currentUser = { role: 'guru', username: 'guru', name: 'Guru IPA MTs. N 1 Boalemo' };
+          App.guruTab = 1;
+          UI.toast('Berhasil masuk ke Dashboard Guru!', 'success');
+          App.go('guru-dashboard');
+        } else {
+          AudioFX.alarm();
+          UI.toast('Username atau Password Guru salah! (Demo: guru / 123456)', 'error');
+        }
+      },
+
+      setTab(tabId) {
+        AudioFX.click();
+        App.guruTab = tabId;
+        App.render();
+      },
+
+      saveToken(e) {
+        e.preventDefault();
+        Store.data.classToken = document.getElementById('g-token-input').value.trim().toUpperCase();
+        Store.save();
+        AudioFX.success();
+        UI.toast(`Token Kelas diperbarui menjadi: ${Store.data.classToken}`, 'success');
+      },
+
+      saveMission(e, missionId) {
+        e.preventDefault();
+        const m = Store.getMission(missionId);
+        m.title = document.getElementById('gm-title').value.trim();
+        m.pblNarrative = document.getElementById('gm-pbl').value.trim();
+        m.theory = document.getElementById('gm-theory').value.trim();
+        m.misconceptionAlert = document.getElementById('gm-misc').value.trim();
+        m.hotsExamples[0].question = document.getElementById('gm-hots1').value.trim();
+        Store.save();
+        AudioFX.success();
+        UI.toast(`Konten ${m.code} berhasil disimpan & disinkronkan ke Siswa!`, 'success');
+      },
+
+      resetMission(missionId) {
+        const defM = DEFAULT_DATA.missions.find(x => x.id === missionId);
+        const idx = Store.data.missions.findIndex(x => x.id === missionId);
+        Store.data.missions[idx] = JSON.parse(JSON.stringify(defM));
+        Store.save();
+        AudioFX.success();
+        UI.toast(`Konten Misi ${missionId} dikembalikan ke default.`, 'info');
+        App.render();
+      },
+
+      renderQuestionEditor(missionId) {
+        if (!missionId) {
+          document.getElementById('guru-q-editor').innerHTML = '';
+          return;
+        }
+        AudioFX.click();
+        const m = Store.getMission(missionId);
+        const container = document.getElementById('guru-q-editor');
+        container.innerHTML = `
+          <div class="p-4 rounded-2xl bg-slate-900/90 border border-cyan-500/30 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+              <div class="text-xs font-bold text-cyan-300">Daftar 10 Soal Post Test HOTS — ${m.code} (${m.title})</div>
+              <button onclick="TeacherApp.resetQuestions(${missionId})" class="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold border border-rose-500/40">
+                🔄 Reset Template Awal
+              </button>
+            </div>
+            <div class="grid grid-cols-1 gap-2">
+              ${m.postTest.map((q, idx) => `
+                <div class="p-3 rounded-xl bg-slate-800/70 border border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-bold">No. ${idx + 1}</span>
+                      <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold uppercase">${q.type}</span>
+                      <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">${q.hots || 'C4'}</span>
+                      <span class="px-2 py-0.5 rounded bg-slate-900 text-slate-300 uppercase">${q.stimType || 'cerita'}</span>
+                    </div>
+                    <p class="text-xs text-white">${q.q}</p>
+                  </div>
+                  <button onclick="TeacherApp.openEditSingleQuestion(${missionId}, ${idx})" class="shrink-0 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs">
+                    ✏️ Edit
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+            <div id="single-q-editor-box"></div>
+          </div>
+        `;
+      },
+
+      openEditSingleQuestion(missionId, qi) {
+        AudioFX.click();
+        const m = Store.getMission(missionId);
+        const q = m.postTest[qi];
+        const box = document.getElementById('single-q-editor-box');
+        box.innerHTML = `
+          <form onsubmit="TeacherApp.saveSingleQuestion(event, ${missionId}, ${qi})" class="mt-4 p-4 rounded-2xl bg-slate-950 border border-amber-500/50 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="text-xs font-bold text-amber-300 uppercase">✏️ Edit Soal No. ${qi + 1} (${m.code} • ${q.type.toUpperCase()})</h4>
+              <button type="button" onclick="document.getElementById('single-q-editor-box').innerHTML=''" class="text-xs text-slate-400 hover:text-white">Tutup ✕</button>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Teks Pertanyaan:</label>
+              <textarea id="sq-q" rows="2" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">${q.q}</textarea>
+            </div>
+            ${q.stimType === 'cerita' || q.stimType === 'tabel' ? `
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Stimulus (Teks / HTML Tabel):</label>
+                <textarea id="sq-stim" rows="2" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200">${q.stimContent || ''}</textarea>
+              </div>
+            ` : ''}
+            ${q.options ? `
+              <div class="space-y-1.5">
+                <label class="block text-[11px] text-slate-400">Pilihan Jawaban:</label>
+                ${q.options.map((opt, oi) => `
+                  <input id="sq-opt-${oi}" type="text" value="${opt.replace(/"/g, '&quot;')}" required class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white">
+                `).join('')}
+              </div>
+            ` : ''}
+            <div>
+              <label class="block text-[11px] text-emerald-300 mb-1">Teks Remediasi Diagnostic Scaffolding:</label>
+              <textarea id="sq-diag" rows="2" required class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-emerald-500/40 text-xs text-white">${q.diag}</textarea>
+            </div>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs">💾 Simpan Perubahan Soal</button>
+          </form>
+        `;
+        box.scrollIntoView({ behavior: 'smooth' });
+      },
+
+      saveSingleQuestion(e, missionId, qi) {
+        e.preventDefault();
+        const m = Store.getMission(missionId);
+        const q = m.postTest[qi];
+        q.q = document.getElementById('sq-q').value.trim();
+        const stimEl = document.getElementById('sq-stim');
+        if (stimEl) q.stimContent = stimEl.value.trim();
+        if (q.options) {
+          q.options = q.options.map((_, oi) => document.getElementById(`sq-opt-${oi}`).value.trim());
+        }
+        q.diag = document.getElementById('sq-diag').value.trim();
+        Store.save();
+        AudioFX.success();
+        UI.toast(`Soal No. ${qi + 1} (${m.code}) berhasil diperbarui!`, 'success');
+        this.renderQuestionEditor(missionId);
+      },
+
+      resetQuestions(missionId) {
+        const defM = DEFAULT_DATA.missions.find(x => x.id === missionId);
+        const curM = Store.getMission(missionId);
+        curM.postTest = JSON.parse(JSON.stringify(defM.postTest));
+        Store.save();
+        AudioFX.success();
+        UI.toast(`Bank soal ${curM.code} dikembalikan ke template awal!`, 'info');
+        this.renderQuestionEditor(missionId);
+      },
+
+      addArcs(e) {
+        e.preventDefault();
+        const val = document.getElementById('new-arcs').value.trim();
+        if (!val) return;
+        Store.data.arcsQuestions.push(val);
+        Store.save();
+        AudioFX.success();
+        UI.toast('Pernyataan ARCS ditambahkan!', 'success');
+        App.render();
+      },
+
+      deleteArcs(idx) {
+        Store.data.arcsQuestions.splice(idx, 1);
+        Store.save();
+        AudioFX.click();
+        UI.toast('Pernyataan ARCS dihapus.', 'info');
+        App.render();
+      },
+
+      exportCSV() {
+        AudioFX.success();
+        const headers = ['Nama', 'Username', 'Kelas', 'Pretest_Kategori', 'Misi1', 'Misi2', 'Misi3', 'Misi4', 'Misi5', 'ARCS_RataRata', 'Catatan_Refleksi'];
+        const rows = Store.data.students.map(s => [
+          `"${s.name}"`,
+          s.username,
+          s.kelas,
+          `"${s.pretest.done ? s.pretest.category : 'Belum'}"`,
+          s.scores[1] ?? '',
+          s.scores[2] ?? '',
+          s.scores[3] ?? '',
+          s.scores[4] ?? '',
+          s.scores[5] ?? '',
+          s.reflection.done ? s.reflection.avg.toFixed(2) : '',
+          `"${(s.reflection.note || '').replace(/"/g, '""')}"`
+        ].join(','));
+        const csv = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Rekap_GPS_Listrik_Dinamis_MTsN1Boalemo.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        UI.toast('File CSV Rekap Siswa berhasil diunduh!', 'success');
+      },
+
+      resetDemoData() {
+        Store.resetAll();
+        AudioFX.success();
+        UI.toast('Seluruh data aplikasi dikembalikan ke kondisi demo awal!', 'info');
+        App.render();
+      }
+    };
+
+    // Expose controllers globally for inline HTML handlers
+    window.AudioFX = AudioFX;
+    window.UI = UI;
+    window.SimAnim = SimAnim;
+    window.App = App;
+    window.StudentApp = StudentApp;
+    window.TeacherApp = TeacherApp;
+
+    /*************************************************************************
+     * 11. ANIMATED ELECTRIC PARTICLE BACKGROUND CANVAS
+     *************************************************************************/
+    function initBackgroundCanvas() {
+      const canvas = document.getElementById('bg-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let width, height, particles;
+
+      function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        particles = Array.from({ length: Math.min(45, Math.floor(width / 30)) }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: (Math.random() - 0.5) * 0.6,
+          r: Math.random() * 2 + 1.2,
+          color: Math.random() > 0.35 ? '#06B6D4' : '#F59E0B'
+        }));
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, width, height);
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0 || p.x > width) p.vx *= -1;
+          if (p.y < 0 || p.y > height) p.vy *= -1;
+
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+
+          for (let j = i + 1; j < particles.length; j++) {
+            const p2 = particles[j];
+            const dist = Math.hypot(p.x - p2.x, p.y - p2.y);
+            if (dist < 130) {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.strokeStyle = `rgba(6, 182, 212, ${0.16 * (1 - dist / 130)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      animate();
+    }
+
+    window.onload = function () {
+      initBackgroundCanvas();
+      App.render();
+    };
+  </script>
+</body>
+</html>
