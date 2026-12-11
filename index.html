@@ -9,7 +9,7 @@
 <style>
 :root {
   --bg-dark: #070b19;
-  --bg-card: rgba(15, 23, 42, 0.82);
+  --bg-card: rgba(15, 23, 42, 0.84);
   --bg-card-solid: #111a30;
   --border: rgba(56, 189, 248, 0.22);
   --cyan: #38bdf8;
@@ -71,14 +71,15 @@ h1, h2, h3, .font-display { font-family: 'Space Grotesk', sans-serif; }
   transition: all 0.2s ease; color: #fff; text-decoration: none;
 }
 .btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: linear-gradient(135deg, #0284c7, #38bdf8); box-shadow: 0 4px 16px rgba(56,189,248,0.28); }
-.btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
 .btn-amber { background: linear-gradient(135deg, #d97706, #f59e0b); box-shadow: 0 4px 16px rgba(245,158,11,0.25); color: #0f172a; }
 .btn-emerald { background: linear-gradient(135deg, #059669, #10b981); }
 .btn-violet { background: linear-gradient(135deg, #7c3aed, #a78bfa); }
 .btn-rose { background: linear-gradient(135deg, #e11d48, #fb7185); }
 .btn-ghost { background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text); }
-.btn-ghost:hover { background: rgba(56,189,248,0.14); border-color: var(--cyan); }
+.btn-ghost:hover:not(:disabled) { background: rgba(56,189,248,0.14); border-color: var(--cyan); }
 .btn-sm { padding: 7px 12px; font-size: 0.8rem; border-radius: 9px; }
 
 /* Containers & Cards */
@@ -157,6 +158,7 @@ h1, h2, h3, .font-display { font-family: 'Space Grotesk', sans-serif; }
 }
 .m-badge.open { background: rgba(56,189,248,0.18); color: var(--cyan); }
 .m-badge.done { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+.m-badge.wrong { background: rgba(244,63,94,0.22); color: #fda4af; }
 .m-badge.lock { background: rgba(148,163,184,0.18); color: #cbd5e1; }
 
 /* Stepper & Tabs */
@@ -175,15 +177,20 @@ h1, h2, h3, .font-display { font-family: 'Space Grotesk', sans-serif; }
 .box-success { background: rgba(16,185,129,0.14); border-left: 4px solid var(--emerald); padding: 14px 16px; border-radius: 10px; margin: 12px 0; }
 @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
 
-/* Quiz & Post Test */
+/* Quiz, Post Test & Audio Review */
 .pill-nav { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 16px; }
 .q-pill {
-  width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+  width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border);
   background: rgba(15,23,42,0.8); color: var(--text); font-weight: 700; font-size: 0.84rem;
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s;
 }
-.q-pill.active { border-color: var(--cyan); background: rgba(56,189,248,0.22); color: #fff; box-shadow: 0 0 10px var(--cyan-glow); }
+.q-pill.active { border-color: var(--cyan); background: rgba(56,189,248,0.22); color: #fff; box-shadow: 0 0 12px var(--cyan-glow); transform: scale(1.06); }
 .q-pill.answered { background: rgba(16,185,129,0.28); border-color: var(--emerald); color: #6ee7b7; }
+.q-pill.rev-correct { background: rgba(16,185,129,0.24); border-color: var(--emerald); color: #6ee7b7; }
+.q-pill.rev-wrong { background: rgba(244,63,94,0.24); border-color: var(--rose); color: #fda4af; }
+.q-pill.rev-correct.active { box-shadow: 0 0 14px rgba(16,185,129,0.65); border-width: 2px; }
+.q-pill.rev-wrong.active { box-shadow: 0 0 14px rgba(244,63,94,0.65); border-width: 2px; }
+
 .stimulus-box {
   background: rgba(7,11,25,0.72); border: 1px solid rgba(148,163,184,0.24);
   border-radius: 12px; padding: 14px; margin: 12px 0; overflow-x: auto;
@@ -195,6 +202,40 @@ h1, h2, h3, .font-display { font-family: 'Space Grotesk', sans-serif; }
 }
 .opt-item:hover { border-color: var(--cyan); background: rgba(56,189,248,0.08); }
 .opt-item.selected { border-color: var(--cyan); background: rgba(56,189,248,0.18); }
+.opt-item.review-static { cursor: default; }
+.opt-item.review-static:hover { border-color: rgba(148,163,184,0.22); background: rgba(15,23,42,0.55); }
+.opt-item.user-right { border-color: var(--emerald) !important; background: rgba(16,185,129,0.18) !important; }
+.opt-item.user-wrong { border-color: var(--rose) !important; background: rgba(244,63,94,0.18) !important; }
+
+/* Audio Review Player Card */
+.audio-review-box {
+  background: linear-gradient(135deg, rgba(14, 24, 52, 0.96), rgba(22, 34, 68, 0.92));
+  border: 1.5px solid var(--cyan);
+  border-radius: 16px; padding: 18px; margin-top: 16px;
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.16);
+}
+.audio-review-box.wrong-theme {
+  border-color: var(--rose);
+  background: linear-gradient(135deg, rgba(45, 14, 28, 0.92), rgba(24, 18, 42, 0.92));
+  box-shadow: 0 10px 28px rgba(244, 63, 94, 0.18);
+}
+.audio-review-box.right-theme {
+  border-color: var(--emerald);
+  background: linear-gradient(135deg, rgba(6, 46, 38, 0.9), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 10px 28px rgba(16, 185, 129, 0.18);
+}
+.wave-bars {
+  display: inline-flex; align-items: flex-end; gap: 4px; height: 22px; margin-right: 8px;
+}
+.wave-bars span {
+  width: 4px; height: 6px; border-radius: 4px; background: var(--cyan); transition: height 0.2s;
+}
+.wave-bars.playing span { animation: waveAnim 0.7s ease-in-out infinite alternate; }
+.wave-bars.playing span:nth-child(2) { animation-delay: 0.15s; }
+.wave-bars.playing span:nth-child(3) { animation-delay: 0.3s; }
+.wave-bars.playing span:nth-child(4) { animation-delay: 0.45s; }
+.wave-bars.playing span:nth-child(5) { animation-delay: 0.2s; }
+@keyframes waveAnim { 0% { height: 5px; opacity: 0.5; } 100% { height: 22px; opacity: 1; } }
 
 /* Tables */
 .table-wrap { overflow-x: auto; margin-top: 12px; border-radius: 12px; border: 1px solid var(--border); }
@@ -309,7 +350,7 @@ tr:hover td { background: rgba(56,189,248,0.06); }
 // 1. KONFIGURASI BACKEND GOOGLE APPS SCRIPT (DATABASE SPREADSHEET LIVE)
 // ============================================================================
 const API_URL = "https://script.google.com/macros/s/AKfycbwT05eDjuRcr-UsI04zEgwKwxfyoTGi4Y9EKgHjJmNWvIvL3isNsUdsWf98ovy8Ew-Q/exec";
-const LOCAL_CONTENT_KEY = "GPS_MTSN1_BOALEMO_CONTENT_V1";
+const LOCAL_CONTENT_KEY = "GPS_MTSN1_BOALEMO_CONTENT_V2";
 const LOCAL_PROGRESS_KEY = "GPS_MTSN1_BOALEMO_PROGRESS_V1";
 const PASSING_GRADE = 90;
 
@@ -323,13 +364,16 @@ let state = {
   postTestIdx: 0,
   postTestAnswers: {},
   postTestSubmitted: false,
+  reviewIdx: 0,
+  isSpeaking: false,
+  autoPlayReview: false,
   pretestAnswers: {},
   dashboardData: null,
   progress: JSON.parse(localStorage.getItem(LOCAL_PROGRESS_KEY) || "{}")
 };
 
 // ============================================================================
-// 2. AUDIO ENGINE (WEB AUDIO API)
+// 2. AUDIO ENGINE (WEB AUDIO API + INDONESIAN SPEECH SYNTHESIS UNTUK REVIEW)
 // ============================================================================
 let audioCtx = null;
 function playTone(type) {
@@ -358,10 +402,98 @@ function playTone(type) {
   } catch (e) {}
 }
 
+function stopSpeech() {
+  state.autoPlayReview = false;
+  state.isSpeaking = false;
+  if ("speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  updateWaveUI(false);
+}
+
+function updateWaveUI(playing) {
+  const wave = document.getElementById("audioWave");
+  const status = document.getElementById("audioStatusLabel");
+  if (wave) {
+    if (playing) wave.classList.add("playing");
+    else wave.classList.remove("playing");
+  }
+  if (status) {
+    status.textContent = playing
+      ? `🔊 Sedang memutar audio review Soal ${state.reviewIdx + 1}...`
+      : `🎧 Tekan "Putar Audio Review" untuk mendengarkan penjelasan Soal ${state.reviewIdx + 1}`;
+  }
+}
+
+function getIndonesianVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  return voices.find(v => v.lang && v.lang.toLowerCase().startsWith("id")) || null;
+}
+
+if ("speechSynthesis" in window) {
+  window.speechSynthesis.onvoiceschanged = () => { getIndonesianVoice(); };
+}
+
+function speakReviewQuestion(idx, autoContinue = false) {
+  if (!state.soundOn) {
+    showToast("Suara sedang dimatikan. Aktifkan tombol Suara di kanan atas.", true);
+    return;
+  }
+  if (!("speechSynthesis" in window)) {
+    showToast("Browser perangkat Anda tidak mendukung pemutar suara (Speech Synthesis).", true);
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const qs = getContent().posttests[state.activeMission];
+  const q = qs[idx];
+  if (!q) return;
+
+  const isCorrect = gradeQuestion(q, state.postTestAnswers[idx]);
+  const speechText = isCorrect
+    ? `Review soal nomor ${idx + 1}. Selamat, jawaban Anda tepat. ${q.audioCorrect}`
+    : `Review soal nomor ${idx + 1}. Maaf, jawaban Anda salah. ${q.audioWrong}`;
+
+  const utter = new SpeechSynthesisUtterance(speechText);
+  utter.lang = "id-ID";
+  utter.rate = 0.96;
+  utter.pitch = 1.0;
+  const idVoice = getIndonesianVoice();
+  if (idVoice) utter.voice = idVoice;
+
+  state.autoPlayReview = autoContinue;
+  utter.onstart = () => {
+    state.isSpeaking = true;
+    updateWaveUI(true);
+  };
+  utter.onend = () => {
+    state.isSpeaking = false;
+    updateWaveUI(false);
+    if (state.autoPlayReview && state.postTestSubmitted && state.view === "siswa_mission" && state.activeStep === 4) {
+      if (idx < qs.length - 1) {
+        state.reviewIdx = idx + 1;
+        render();
+        setTimeout(() => speakReviewQuestion(idx + 1, true), 350);
+      } else {
+        state.autoPlayReview = false;
+        showToast("Seluruh review audio Soal 1 sampai 10 selesai diputar!");
+      }
+    }
+  };
+  utter.onerror = () => {
+    state.isSpeaking = false;
+    state.autoPlayReview = false;
+    updateWaveUI(false);
+  };
+
+  window.speechSynthesis.speak(utter);
+}
+
 function toggleSound() {
   state.soundOn = !state.soundOn;
   document.getElementById("soundBtn").textContent = state.soundOn ? "🔊 Suara: ON" : "🔇 Suara: OFF";
-  if (state.soundOn) playTone("click");
+  if (!state.soundOn) stopSpeech();
+  else playTone("click");
 }
 
 function showLoader(msg) {
@@ -410,7 +542,7 @@ async function apiPost(payload, loadingMsg) {
 }
 
 // ============================================================================
-// 4. DATA MATERI, PRETEST FOUR-TIER, 50 SOAL POST TEST HOTS & ANGKET ARCS
+// 4. DATA MATERI, PRETEST FOUR-TIER, 50 SOAL POST TEST HOTS + AUDIO REVIEW
 // ============================================================================
 const DEFAULT_PRETEST = [
   {
@@ -610,207 +742,257 @@ function svgKirchhoff() {
   </svg>`;
 }
 
-// 50 SOAL POST TEST HOTS (10 SOAL PER MISI: 3 PG, 2 PG Kompleks, 2 Benar/Salah, 2 Menjodohkan, 1 PhET)
+// 50 SOAL POST TEST HOTS + AUDIO REVIEW (audioCorrect & audioWrong tanpa membocorkan jawaban benar)
 const DEFAULT_POSTTESTS = {
   1: [
     { type:"pg", stimType:"Grafik", stim: svgGraphQt() + "<p style='font-size:0.84rem;margin-top:6px;'>Grafik di atas menunjukkan muatan listrik Q yang mengalir pada kawat terhadap waktu t.</p>",
       q:"Berdasarkan grafik tersebut, besar kuat arus listrik yang mengalir pada kawat adalah...",
       opts:["0,5 A","2,0 A","10 A","20 A"], ans:1,
-      remed:"I = Q / t = 40 C / 20 s = 2,0 A (gradien grafik Q-t adalah kuat arus listrik)." },
+      audioCorrect:"Kuat arus listrik adalah besar muatan yang mengalir tiap sekon, yaitu Q dibagi t. Pada grafik, saat muatan empat puluh Coulomb waktunya dua puluh sekon, sehingga empat puluh dibagi dua puluh menghasilkan dua koma nol Ampere.",
+      audioWrong:"Periksa kembali cara membaca gradien grafik muatan terhadap waktu. Kemungkinan kamu membalik rumus menjadi waktu dibagi muatan, atau langsung mengambil angka pada sumbu tanpa membaginya. Ingat, kuat arus dihitung dengan membagi muatan listrik Q dengan waktu t." },
     { type:"pg", stimType:"Tabel", stim:`<table><tr><th>Kawat</th><th>Panjang (L)</th><th>Luas (A)</th></tr><tr><td>P</td><td>2 m</td><td>1 mm²</td></tr><tr><td>Q</td><td>2 m</td><td>4 mm²</td></tr><tr><td>R</td><td>4 m</td><td>1 mm²</td></tr></table>`,
       q:"Ketiga kawat terbuat dari tembaga yang sama. Urutan hambatan dari yang PALING KECIL ke PALING BESAR adalah...",
       opts:["R - P - Q","Q - P - R","P - Q - R","Q - R - P"], ans:1,
-      remed:"R = ρ·L/A. Kawat Q paling pendek & paling tebal (R terkecil), sedangkan R paling panjang & tipis (R terbesar)." },
+      audioCorrect:"Hambatan kawat sebanding dengan panjang L dan berbanding terbalik dengan luas penampang A. Kawat Q paling pendek dan paling tebal sehingga hambatannya terkecil, diikuti P, lalu R yang paling panjang dan tipis.",
+      audioWrong:"Jawabanmu belum tepat karena urutan perbandingan panjang dan luas penampang kawat masih terbalik. Ingat bahwa kawat yang lebih panjang memiliki hambatan lebih besar, sedangkan kawat yang lebih tebal memiliki hambatan lebih kecil. Coba bandingkan nilai panjang dibagi luas penampang tiap kawat." },
     { type:"pg", stimType:"Cerita", stim:"Rafi mengamati rangkaian senter sederhana. Ia mengira arus yang keluar dari kutub (-) lampu lebih kecil daripada arus yang masuk karena sebagian arus berubah jadi cahaya.",
       q:"Evaluasi ilmiah yang paling tepat terhadap pernyataan Rafi adalah...",
       opts:["Benar, karena cahaya membutuhkan elektron","Salah, yang diubah menjadi cahaya adalah energi listriknya, bukan jumlah arusnya","Benar, karena lampu memiliki hambatan","Salah, arus justru bertambah besar setelah melewati lampu"], ans:1,
-      remed:"Muatan listrik bersifat kekal. Kuat arus yang masuk dan keluar lampu sama besar; energi listriknya yang dikonversi menjadi cahaya dan kalor." },
+      audioCorrect:"Dalam rangkaian tertutup, muatan listrik bersifat kekal sehingga kuat arus yang masuk dan keluar lampu tetap sama besar. Yang diubah menjadi cahaya dan panas oleh lampu adalah energi listriknya, bukan elektronnya.",
+      audioWrong:"Hati-hati dengan miskonsepsi bahwa lampu memakan arus listrik. Elektron tidak pernah habis atau berkurang jumlahnya setelah melewati lampu. Pikirkan kembali, besaran fisika apakah yang sebenarnya diubah lampu menjadi cahaya dan panas?" },
     { type:"pgk", stimType:"Cerita", stim:"Sebuah proyek instalasi kabel panjang di halaman MTsN 1 Boalemo sering mengalami kabel panas akibat hambatan terlalu besar.",
       q:"Pilih DUA tindakan yang tepat untuk memperkecil hambatan kabel tersebut!",
       opts:["Memperbesar luas penampang (memakai kabel lebih tebal)","Mengganti bahan dengan hambat jenis (ρ) lebih kecil seperti tembaga","Memperpanjang ukuran kabel","Memakai kabel yang lebih tipis"], ans:[0,1],
-      remed:"Karena R = ρ·L/A, hambatan dapat diperkecil dengan memperbesar A (kabel tebal) atau memperkecil ρ (bahan konduktor baik)." },
+      audioCorrect:"Sesuai persamaan hambatan kawat, memperbesar luas penampang dan memilih bahan dengan hambat jenis lebih kecil akan menurunkan hambatan kabel sehingga kabel tidak cepat panas.",
+      audioWrong:"Pilihanmu belum tepat seluruhnya. Coba ingat kembali faktor yang memengaruhi hambatan kawat: hambatan berbanding lurus dengan hambat jenis dan panjang kawat, serta berbanding terbalik dengan luas penampangnya. Pastikan kamu memilih dua langkah yang benar-benar memperkecil hambatan." },
     { type:"pgk", stimType:"Tabel", stim:"<table><tr><th>Besaran</th><th>Alat Ukur</th><th>Pemasangan</th></tr><tr><td>Arus</td><td>Amperemeter</td><td>Seri</td></tr><tr><td>Tegangan</td><td>Voltmeter</td><td>Paralel</td></tr></table>",
       q:"Berdasarkan konsep pengukuran listrik, pilih DUA pernyataan yang BENAR!",
       opts:["Amperemeter dipasang seri agar seluruh arus rangkaian melewatinya","Voltmeter dipasang paralel untuk mengukur beda potensial antar dua titik","Amperemeter dipasang paralel langsung ke kutub baterai","Voltmeter memiliki hambatan dalam sangat kecil mendekati nol"], ans:[0,1],
-      remed:"Amperemeter dipasang seri (hambatan dalam kecil), Voltmeter dipasang paralel (hambatan dalam sangat besar)." },
+      audioCorrect:"Amperemeter memang harus dipasang seri agar seluruh arus melewatinya, sedangkan voltmeter dipasang paralel karena berfungsi mengukur beda potensial antara dua titik.",
+      audioWrong:"Ada pilihan yang masih keliru mengenai cara pemasangan atau sifat alat ukur listrik. Perhatikan kembali tabel stimulus dan ingat risiko korsleting jika alat pengukur arus dipasang sejajar langsung pada kutub baterai." },
     { type:"bs", stimType:"Cerita", stim:"Dalam sebuah baterai yang terhubung lampu, elektron bergerak dari kutub negatif menuju kutub positif melalui kawat luar.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Benar",
-      remed:"BENAR. Elektron bermuatan negatif sehingga mengalir dari kutub (-) ke (+), berlawanan dengan arah arus konvensional." },
+      audioCorrect:"Pernyataan ini benar. Karena elektron bermuatan negatif, elektron ditolak oleh kutub negatif baterai dan ditarik menuju kutub positif melalui rangkaian luar, berlawanan dengan arah arus konvensional.",
+      audioWrong:"Jawabanmu masih terbalik antara arah arus konvensional dan arah aliran elektron. Ingat bahwa elektron bermuatan negatif sehingga akan menjauhi kutub yang sejenis dan bergerak menuju kutub yang berlawanan muatan." },
     { type:"bs", stimType:"Cerita", stim:"Jika sebuah rangkaian listrik dibuka sakelarnya (rangkaian terbuka), tegangan pada baterai langsung menjadi nol volt.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Salah",
-      remed:"SALAH. Saat sakelar dibuka, arus menjadi 0 A, tetapi beda potensial (GGL) pada baterai tetap ada." },
+      audioCorrect:"Pernyataan ini salah. Saat sakelar dibuka, yang menjadi nol adalah kuat arusnya karena jalur terputus, sedangkan beda potensial atau gaya gerak listrik pada baterai tetap ada.",
+      audioWrong:"Kamu masih tertukar antara konsep kuat arus listrik dan beda potensial baterai. Saat sakelar dimatikan, memang tidak ada arus yang mengalir, namun apakah energi potensial kimia di dalam baterai langsung hilang begitu saja? Coba pikirkan kembali." },
     { type:"match", stimType:"Tabel", stim:"Cocokkan besaran listrik dasar dengan satuan SI yang tepat!",
       q:"Pasangkan setiap besaran di kiri dengan satuan yang benar:",
       pairs:[{k:"Kuat Arus Listrik (I)", v:"Ampere (A)"},{k:"Beda Potensial (V)", v:"Volt (V)"},{k:"Hambatan Listrik (R)", v:"Ohm (Ω)"}],
-      remed:"Kuat arus = Ampere, Beda potensial = Volt, Hambatan = Ohm." },
+      audioCorrect:"Semua pasangan besaran dan satuan SI sudah tepat. Kuat arus bersatuan Ampere, beda potensial bersatuan Volt, dan hambatan listrik bersatuan Ohm.",
+      audioWrong:"Masih ada pasangan besaran dan satuan yang tertukar atau belum kamu pilih. Periksa kembali simbol huruf di dalam kurung pada tiap besaran dan cocokkan dengan satuan standar internasionalnya masing-masing." },
     { type:"match", stimType:"Cerita", stim:"Cocokkan bahan berikut dengan sifat kelistrikannya!",
       q:"Pasangkan bahan dengan kategori penghantarnya:",
       pairs:[{k:"Tembaga", v:"Konduktor"},{k:"Silikon", v:"Semikonduktor"},{k:"Karet", v:"Isolator"}],
-      remed:"Tembaga adalah konduktor, Silikon semikonduktor, dan Karet isolator." },
+      audioCorrect:"Pasanganmu sudah benar. Tembaga adalah konduktor yang baik, silikon merupakan bahan semikonduktor, dan karet adalah isolator yang menghambat arus listrik.",
+      audioWrong:"Masih ada bahan yang belum cocok dengan sifat daya hantar listriknya. Pikirkan bahan mana yang biasa dipakai sebagai inti kabel listrik, mana yang dipakai pembungkus pelindung kabel, dan mana yang dipakai pada cip elektronik." },
     { type:"phet", stimType:"Simulasi PhET", stim:"Pada simulator PhET DC Circuit, kamu menghubungkan baterai 9V langsung dari kutub (+) ke kutub (-) hanya dengan kawat tembaga tanpa lampu/resistor.",
       q:"Apa fenomena yang muncul di simulator PhET dan mengapa hal itu terjadi?",
       opts:["Lampu menyala redup karena hambatan besar","Muncul api (korsleting) karena hambatan mendekati nol sehingga arus sangat besar","Elektron berhenti bergerak","Tegangan baterai turun menjadi 1V"], ans:1,
-      remed:"Hubung singkat (korsleting) terjadi ketika R ≈ 0 Ω sehingga I = V/R melonjak drastis dan menghasilkan panas/api." }
+      audioCorrect:"Saat kutub baterai dihubungkan langsung hanya dengan kawat tanpa beban, hambatan rangkaian mendekati nol sehingga kuat arus melonjak sangat besar dan memicu panas serta percikan api atau korsleting.",
+      audioWrong:"Analisis simulasi PhET kamu belum tepat. Bayangkan rumus arus sama dengan tegangan dibagi hambatan. Jika tidak ada lampu atau resistor sehingga hambatan mendekati nol, apa yang terjadi pada besar arus listrik dan suhu kawatnya?" }
   ],
   2: [
     { type:"pg", stimType:"Grafik", stim: svgGraphVI() + "<p style='font-size:0.84rem;margin-top:6px;'>Grafik V-I untuk Resistor X (oranye) dan Resistor Y (biru).</p>",
       q:"Berdasarkan kemiringan grafik V-I tersebut, kesimpulan yang tepat adalah...",
       opts:["Hambatan X lebih besar daripada hambatan Y","Hambatan Y lebih besar daripada hambatan X","Hambatan X sama dengan Y","Resistor X bukan penghantar ohmik"], ans:0,
-      remed:"Pada grafik V terhadap I, gradien = V/I = R. Garis X lebih curam sehingga R_X > R_Y." },
+      audioCorrect:"Pada grafik tegangan terhadap arus, kemiringan garis menunjukkan nilai hambatan R yaitu V dibagi I. Karena garis X lebih curam daripada Y, maka hambatan X lebih besar daripada hambatan Y.",
+      audioWrong:"Cara membaca kemiringan grafik V terhadap I kamu masih keliru. Ingat, sumbu tegak adalah tegangan dan sumbu datar adalah kuat arus. Semakin curam garisnya, berarti tegangan yang dibutuhkan untuk menghasilkan arus yang sama makin besar. Coba simpulkan kembali mana hambatannya yang lebih besar." },
     { type:"pg", stimType:"Tabel", stim:`<table><tr><th>Percobaan</th><th>V (Volt)</th><th>I (Ampere)</th></tr><tr><td>1</td><td>3 V</td><td>0,5 A</td></tr><tr><td>2</td><td>6 V</td><td>1,0 A</td></tr><tr><td>3</td><td>12 V</td><td>... A</td></tr></table>`,
       q:"Jika resistor yang digunakan sama, nilai kuat arus pada Percobaan 3 adalah...",
       opts:["1,5 A","2,0 A","3,0 A","6,0 A"], ans:1,
-      remed:"R = V/I = 3/0,5 = 6 Ω. Maka saat V = 12 V, I = 12 / 6 = 2,0 A." },
+      audioCorrect:"Dari data percobaan pertama dan kedua, hambatan resistor tetap sebesar enam Ohm. Saat tegangan dinaikkan menjadi dua belas Volt, kuat arus menjadi dua belas dibagi enam yaitu dua koma nol Ampere.",
+      audioWrong:"Perhitunganmu belum sesuai dengan pola kesebandingan Hukum Ohm. Amati pola pada tabel: saat tegangan naik dua kali lipat dari tiga ke enam Volt, arusnya ikut naik dua kali lipat. Sekarang lihat perubahan tegangan dari enam ke dua belas Volt." },
     { type:"pg", stimType:"Cerita", stim:"Lampu LED panggung memiliki hambatan 20 Ω dan hanya aman jika dialiri arus maksimal 0,5 A.",
       q:"Berapakah tegangan maksimal baterai yang boleh dipasang agar lampu tidak putus?",
       opts:["5 V","10 V","20 V","40 V"], ans:1,
-      remed:"V_maks = I_maks × R = 0,5 A × 20 Ω = 10 V." },
+      audioCorrect:"Menggunakan Hukum Ohm, tegangan maksimal adalah kuat arus maksimal dikali hambatan, yaitu nol koma lima Ampere dikali dua puluh Ohm sama dengan sepuluh Volt.",
+      audioWrong:"Kemungkinan kamu salah menerapkan operasi hitung Hukum Ohm, misalnya membagi bukan mengalikan. Ingat segitiga Hukum Ohm untuk mencari tegangan V dari kuat arus I dan hambatan R." },
     { type:"pgk", stimType:"Cerita", stim:"Seorang siswa mengganti baterai 6 V menjadi 12 V pada sebuah resistor tetap 10 Ω.",
       q:"Pilih DUA pernyataan yang BENAR mengenai perubahan yang terjadi!",
       opts:["Kuat arus meningkat dari 0,6 A menjadi 1,2 A","Nilai hambatan resistor tetap 10 Ω","Nilai hambatan resistor ikut naik menjadi 20 Ω","Kuat arus berkurang menjadi 0,3 A"], ans:[0,1],
-      remed:"Hambatan resistor tetap (10 Ω). Saat V naik 2× lipat, arus naik 2× lipat dari 0,6 A ke 1,2 A." },
+      audioCorrect:"Mengganti baterai tidak mengubah hambatan fisik resistor, sehingga R tetap sepuluh Ohm. Karena tegangan naik dua kali lipat, kuat arus ikut naik dua kali lipat dari nol koma enam menjadi satu koma dua Ampere.",
+      audioWrong:"Ada pilihanmu yang masih mengandung miskonsepsi Hukum Ohm. Ingat, nilai hambatan resistor adalah sifat fisik komponen dan tidak berubah saat baterai diganti. Hanya kuat arusnya yang berubah sebanding dengan tegangan." },
     { type:"pgk", stimType:"Tabel", stim:"Analisis rumus Hukum Ohm: V = I × R.",
       q:"Pilih DUA hubungan kesebandingan yang TEPAT!",
       opts:["Pada R tetap, I berbanding lurus dengan V","Pada V tetap, I berbanding terbalik dengan R","Pada V tetap, I berbanding lurus dengan R","Pada I tetap, V berbanding terbalik dengan R"], ans:[0,1],
-      remed:"I = V/R menunjukkan I sebanding dengan V (jika R tetap) dan berbanding terbalik dengan R (jika V tetap)." },
+      audioCorrect:"Dari rumus I sama dengan V per R, jika R tetap maka I berbanding lurus dengan V, dan jika V tetap maka I berbanding terbalik dengan R.",
+      audioWrong:"Hubungan kesebandingan yang kamu pilih masih ada yang terbalik. Tulis ulang rumus menjadi I sama dengan V dibagi R, lalu perhatikan posisi pembilang dan penyebutnya." },
     { type:"bs", stimType:"Cerita", stim:"Jika hambatan rangkaian diperbesar 3 kali lipat pada tegangan baterai tetap, kuat arus akan mengecil menjadi sepertiganya.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Benar",
-      remed:"BENAR. Karena I = V/R, jika R menjadi 3R maka I menjadi 1/3 I." },
+      audioCorrect:"Pernyataan ini benar. Pada tegangan tetap, kuat arus berbanding terbalik dengan hambatan, sehingga memperbesar hambatan tiga kali lipat akan memperkecil arus menjadi sepertiga kali semula.",
+      audioWrong:"Pikirkan kembali hubungan antara hambatan dan arus listrik. Hambatan berfungsi menahan aliran elektron. Jika hambatannya diperbesar tiga kali lipat sementara dorongan baterainya tetap, apakah arus akan membesar atau justru mengecil?" },
     { type:"bs", stimType:"Cerita", stim:"Hambatan sebuah resistor karbon akan selalu berubah-ubah setiap kali kita mengganti jumlah baterai.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Salah",
-      remed:"SALAH. Hambatan resistor tetap (konstan) selama suhu tidak berubah ekstrem; yang berubah adalah kuat arusnya." },
+      audioCorrect:"Pernyataan ini salah. Hambatan resistor karbon bersifat tetap selama suhunya konstan; mengganti jumlah baterai hanya mengubah tegangan dan kuat arus listriknya.",
+      audioWrong:"Hati-hati, ini adalah miskonsepsi yang sangat sering terjadi. Hambatan ditentukan oleh bahan, panjang, dan luas penampang komponen itu sendiri, bukan oleh berapa banyak baterai yang kamu pasang." },
     { type:"match", stimType:"Tabel", stim:"Hitung besaran yang hilang menggunakan Hukum Ohm!",
       q:"Cocokkan data soal dengan hasil perhitungannya:",
       pairs:[{k:"V = 12 V, R = 4 Ω → I = ?", v:"3 A"},{k:"I = 2 A, R = 5 Ω → V = ?", v:"10 V"},{k:"V = 18 V, I = 3 A → R = ?", v:"6 Ω"}],
-      remed:"I=12/4=3 A; V=2×5=10 V; R=18/3=6 Ω." },
+      audioCorrect:"Seluruh perhitungan Hukum Ohm kamu tepat. Dua belas dibagi empat sama dengan tiga Ampere, dua dikali lima sama dengan sepuluh Volt, dan delapan belas dibagi tiga sama dengan enam Ohm.",
+      audioWrong:"Masih ada pasangan perhitungan Hukum Ohm yang keliru. Periksa kembali satu per satu apakah soal meminta nilai arus I, tegangan V, atau hambatan R, lalu pastikan rumus perkalian dan pembagiannya tidak tertukar." },
     { type:"match", stimType:"Cerita", stim:"Cocokkan perubahan variabel dengan dampaknya pada nyala lampu!",
       q:"Pasangkan perlakuan dengan efek nyala lampu:",
       pairs:[{k:"Menambah baterai seri", v:"Lampu makin terang"},{k:"Menambah resistor seri", v:"Lampu makin redup"},{k:"Memutus sakelar", v:"Lampu padam"}],
-      remed:"Baterai naik → V naik → I naik (terang). Resistor naik → I turun (redup)." },
+      audioCorrect:"Tepat sekali. Menambah baterai memperbesar tegangan sehingga lampu makin terang, menambah resistor memperkecil arus sehingga lampu makin redup, dan memutus sakelar menghentikan arus sehingga lampu padam.",
+      audioWrong:"Ada pasangan perlakuan dan efek nyala lampu yang belum tepat. Ingat bahwa nyala lampu bergantung pada besar kuat arus yang melewatinya: makin besar arus makin terang, dan jika jalur terputus arus menjadi nol." },
     { type:"phet", stimType:"Simulasi PhET", stim:"Di simulator PhET, sebuah lampu 10 Ω dihubungkan ke baterai 9 V. Kamu lalu menggeser slider hambatan lampu menjadi 30 Ω.",
       q:"Bagaimana perubahan kecepatan aliran elektron dan pembacaan amperemeter di PhET?",
       opts:["Aliran elektron melambat dan arus turun dari 0,9 A menjadi 0,3 A","Aliran elektron makin cepat menjadi 2,7 A","Aliran elektron berhenti","Arus tetap 0,9 A"], ans:0,
-      remed:"Saat R naik 3× (10 Ω → 30 Ω), arus turun menjadi 1/3-nya (0,9 A → 0,3 A) dan gerakan elektron melambat." }
+      audioCorrect:"Ketika hambatan diperbesar tiga kali lipat dari sepuluh menjadi tiga puluh Ohm pada tegangan tetap sembilan Volt, arus turun menjadi sepertiganya yaitu dari nol koma sembilan menjadi nol koma tiga Ampere, sehingga gerak elektron melambat.",
+      audioWrong:"Analisis simulasi PhET kamu belum tepat. Ketika nilai hambatan pada slider dinaikkan tiga kali lipat sementara tegangan baterai tetap sembilan Volt, hambatan terhadap elektron makin besar. Coba hitung ulang nilai arusnya menggunakan Hukum Ohm." }
   ],
   3: [
     { type:"pg", stimType:"Gambar", stim: svgCircuitMix(),
       q:"Perhatikan gambar rangkaian campuran di atas! Besar hambatan pengganti total (R_total) dan arus totalnya adalah...",
       opts:["R = 6 Ω dan I = 2 A","R = 13 Ω dan I = 0,9 A","R = 4 Ω dan I = 3 A","R = 2 Ω dan I = 6 A"], ans:0,
-      remed:"Paralel 6 Ω & 3 Ω → Rp = (6×3)/(6+3) = 2 Ω. Seri dengan 4 Ω → R_total = 6 Ω. I = 12/6 = 2 A." },
+      audioCorrect:"Pertama kita hitung bagian paralel enam Ohm dan tiga Ohm menghasilkan dua Ohm. Lalu dijumlahkan seri dengan empat Ohm sehingga hambatan total enam Ohm, dan arus total dua belas dibagi enam sama dengan dua Ampere.",
+      audioWrong:"Perhitungan rangkaian campuranmu belum tepat. Kemungkinan kamu langsung menjumlahkan semua hambatan seperti rangkaian seri, atau lupa menjumlahkan hasil paralel dengan resistor yang tersusun seri. Selesaikan bagian paralelnya terlebih dahulu, baru gabungkan dengan resistor serinya." },
     { type:"pg", stimType:"Cerita", stim:"Di sebuah kamar terdapat 3 lampu identik. Ketika lampu pertama dilepas, kedua lampu lainnya tetap menyala sama terang.",
       q:"Susunan rangkaian yang digunakan di kamar tersebut adalah...",
       opts:["Seri murni","Paralel","Campuran seri-paralel dengan lampu 1 di jalur utama","Hubung singkat"], ans:1,
-      remed:"Pada rangkaian paralel, setiap lampu punya cabang sendiri sehingga jika satu padam, yang lain tetap menyala normal." },
+      audioCorrect:"Pada rangkaian paralel, setiap lampu memiliki jalur cabang sendiri yang langsung terhubung ke sumber tegangan, sehingga jika satu lampu dilepas, lampu lainnya tetap menyala sama terang.",
+      audioWrong:"Coba bayangkan jalur aliran arusnya. Jika satu lampu dilepas lalu jalur utama terputus, semua lampu lain pasti ikut padam. Rangkaian jenis apakah yang menyediakan jalur terpisah untuk masing-masing lampu?" },
     { type:"pg", stimType:"Tabel", stim:`<table><tr><th>Rangkaian</th><th>R1</th><th>R2</th></tr><tr><td>Seri</td><td>6 Ω</td><td>6 Ω</td></tr><tr><td>Paralel</td><td>6 Ω</td><td>6 Ω</td></tr></table>`,
       q:"Perbandingan hambatan total rangkaian Seri terhadap rangkaian Paralel di atas adalah...",
       opts:["1 : 4","2 : 1","4 : 1","1 : 2"], ans:2,
-      remed:"R_seri = 6+6 = 12 Ω. R_paralel = 6/2 = 3 Ω. Perbandingan = 12 : 3 = 4 : 1." },
+      audioCorrect:"Hambatan total seri adalah enam tambah enam sama dengan dua belas Ohm, sedangkan paralelnya adalah enam dibagi dua sama dengan tiga Ohm. Jadi perbandingan seri terhadap paralel adalah dua belas banding tiga, atau empat banding satu.",
+      audioWrong:"Perbandinganmu masih keliru atau terbalik. Hitung dulu hambatan total untuk susunan seri, lalu hitung hambatan total untuk susunan paralel menggunakan rumus seper-R paralel. Perhatikan pula urutan yang ditanyakan yaitu seri dibanding paralel." },
     { type:"pgk", stimType:"Cerita", stim:"Dua resistor 4 Ω dan 4 Ω disusun secara PARALEL dan dihubungkan ke sumber 8 V.",
       q:"Pilih DUA pernyataan yang BENAR mengenai rangkaian tersebut!",
       opts:["Hambatan pengganti totalnya adalah 2 Ω","Tegangan pada masing-masing resistor adalah 8 V","Hambatan pengganti totalnya adalah 8 Ω","Arus total yang keluar dari baterai adalah 1 A"], ans:[0,1],
-      remed:"Rp = 4/2 = 2 Ω, V tiap cabang = 8 V, dan I_total = 8/2 = 4 A." },
+      audioCorrect:"Dua resistor empat Ohm yang diparalel menghasilkan hambatan pengganti dua Ohm, dan sifat utama rangkaian paralel adalah tegangan di setiap cabang sama besar dengan tegangan sumber yaitu delapan Volt.",
+      audioWrong:"Pilihanmu belum tepat seluruhnya. Ingat dua sifat kunci rangkaian paralel: hambatan penggantinya selalu lebih kecil daripada hambatan terkecilnya, dan beda potensial di tiap cabang sama dengan tegangan sumber." },
     { type:"pgk", stimType:"Cerita", stim:"Bandingkan karakteristik rangkaian SERI dan PARALEL!",
       q:"Pilih DUA ciri khas dari rangkaian SERI!",
       opts:["Kuat arus sama besar di setiap komponen","Tegangan sumber terbagi ke setiap komponen","Hambatan total lebih kecil dari hambatan terkecil","Jika satu komponen rusak, komponen lain tetap menyala"], ans:[0,1],
-      remed:"Rangkaian seri memiliki arus yang sama di setiap titik dan membagi tegangan sumber." },
+      audioCorrect:"Karena hanya memiliki satu lintasan, kuat arus pada rangkaian seri sama besar di setiap komponen dan tegangan sumber terbagi ke masing-masing komponen.",
+      audioWrong:"Kamu masih tertukar antara ciri rangkaian seri dan paralel. Bayangkan rangkaian seri hanya punya satu jalan lurus tanpa cabang. Bagaimana keadaan arus dan tegangannya di sepanjang satu lintasan tersebut?" },
     { type:"bs", stimType:"Cerita", stim:"Menambahkan satu lampu lagi secara paralel akan memperkecil hambatan total rangkaian.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Benar",
-      remed:"BENAR. Setiap cabang paralel baru membuka jalur tambahan untuk arus sehingga hambatan total mengecil." },
+      audioCorrect:"Pernyataan ini benar. Menambah cabang paralel baru membuka jalur tambahan bagi aliran muatan listrik, sehingga hambatan total rangkaian justru mengecil dan arus total membesar.",
+      audioWrong:"Hati-hati dengan miskonsepsi bahwa menambah komponen selalu memperbesar hambatan. Pada rangkaian paralel, menambah cabang ibarat membuka pintu tol tambahan: kemacetan atau hambatan total justru berkurang." },
     { type:"bs", stimType:"Cerita", stim:"Pada rangkaian seri dua lampu identik dengan baterai 12 V, masing-masing lampu menerima tegangan 12 V.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Salah",
-      remed:"SALAH. Pada rangkaian seri, tegangan terbagi; dua lampu identik masing-masing hanya menerima 6 V." },
+      audioCorrect:"Pernyataan ini salah. Pada rangkaian seri, tegangan sumber terbagi ke setiap komponen, sehingga dua lampu identik masing-masing hanya menerima setengah dari dua belas Volt yaitu enam Volt.",
+      audioWrong:"Kamu masih tertukar dengan sifat rangkaian paralel. Pada rangkaian seri, baterai harus membagi tegangannya untuk melewati dua lampu yang berurutan, jadi tidak mungkin tiap lampu mendapat tegangan penuh sumber." },
     { type:"match", stimType:"Tabel", stim:"Cocokkan jenis rangkaian dengan rumus hambatan penggantinya!",
       q:"Pasangkan rangkaian dengan hasil R_total (untuk R1=10 Ω, R2=10 Ω):",
       pairs:[{k:"Seri (10 Ω & 10 Ω)", v:"20 Ω"},{k:"Paralel (10 Ω & 10 Ω)", v:"5 Ω"},{k:"Paralel lalu seri 5 Ω", v:"10 Ω"}],
-      remed:"Seri = 20 Ω, Paralel = 5 Ω, Paralel (5 Ω) + Seri 5 Ω = 10 Ω." },
+      audioCorrect:"Semua hasil perhitungan hambatan pengganti kamu tepat. Seri sepuluh dan sepuluh menjadi dua puluh Ohm, paralelnya menjadi lima Ohm, dan jika ditambah seri lima Ohm menjadi sepuluh Ohm.",
+      audioWrong:"Masih ada pasangan hambatan pengganti yang tertukar. Ingat bahwa pada rangkaian seri hambatan langsung dijumlahkan, sedangkan pada rangkaian paralel dua resistor yang sama besar nilainya tinggal dibagi dua." },
     { type:"match", stimType:"Cerita", stim:"Cocokkan contoh penggunaan rangkaian dalam kehidupan sehari-hari!",
       q:"Pasangkan alat dengan jenis rangkaiannya:",
       pairs:[{k:"Instalasi lampu rumah", v:"Paralel"},{k:"Lampu hias Natal lama (satu putus semua mati)", v:"Seri"},{k:"Sekring/MCB terhadap seluruh beban rumah", v:"Seri di jalur utama"}],
-      remed:"Lampu rumah paralel, lampu hias lama seri, sekring dipasang seri di jalur utama agar bisa memutus seluruh arus saat bahaya." },
+      audioCorrect:"Tepat sekali. Lampu rumah dipasang paralel agar bisa dinyalakan terpisah, lampu hias lama dipasang seri, sedangkan sekring dipasang seri di jalur utama agar bisa memutus seluruh arus saat terjadi korsleting.",
+      audioWrong:"Ada pasangan contoh sehari-hari yang belum tepat. Pikirkan fungsi masing-masing alat: alat pengaman arus harus memutus seluruh rangkaian jika ada bahaya, sedangkan lampu ruangan harus tetap menyala meski lampu kamar lain dimatikan." },
     { type:"phet", stimType:"Simulasi PhET", stim:"Di simulator PhET, kamu merangkai 2 lampu identik secara SERI, lalu mengubahnya menjadi PARALEL dengan baterai yang sama (9 V).",
       q:"Perbedaan apa yang paling jelas terlihat pada sinar lampu di PhET?",
       opts:["Lampu paralel menyala jauh lebih terang daripada lampu seri","Lampu seri menyala lebih terang","Keduanya sama terangnya","Lampu paralel tidak menyala"], ans:0,
-      remed:"Pada paralel, tiap lampu menerima tegangan penuh 9 V; pada seri, tiap lampu hanya menerima 4,5 V sehingga jauh lebih redup." }
+      audioCorrect:"Pada rangkaian paralel, tiap lampu menerima tegangan penuh sembilan Volt, sedangkan pada rangkaian seri tegangannya terbagi menjadi empat koma lima Volt per lampu. Oleh karena itu, lampu paralel menyala jauh lebih terang.",
+      audioWrong:"Perhatikan kembali perbandingan tegangan yang diterima tiap lampu pada simulasi PhET. Saat disusun seri, tegangan baterai terbagi dua ke kedua lampu, sedangkan saat paralel tiap lampu mendapat tegangan penuh dari baterai. Mana yang seharusnya menyala lebih terang?" }
   ],
   4: [
     { type:"pg", stimType:"Gambar", stim: svgKirchhoff(),
       q:"Berdasarkan diagram percabangan arus di atas, besar kuat arus I3 yang keluar adalah...",
       opts:["1,5 A","2,5 A","3,5 A","7,5 A"], ans:1,
-      remed:"ΣI_masuk = ΣI_keluar → 10 = 3 + 4,5 + I3 → I3 = 10 - 7,5 = 2,5 A." },
+      audioCorrect:"Sesuai Hukum Satu Kirchhoff, jumlah arus masuk sama dengan jumlah arus keluar. Arus masuk sepuluh Ampere dikurangi arus keluar tiga Ampere dan empat koma lima Ampere menghasilkan dua koma lima Ampere.",
+      audioWrong:"Perhitunganmu belum memenuhi Hukum Satu Kirchhoff. Jumlahkan dulu semua arus yang keluar yang sudah diketahui angkanya, lalu kurangkan dari total arus yang masuk ke titik cabang." },
     { type:"pg", stimType:"Tabel", stim:`<table><tr><th>Cabang</th><th>Hambatan</th><th>Tegangan</th></tr><tr><td>A</td><td>4 Ω</td><td>12 V</td></tr><tr><td>B</td><td>6 Ω</td><td>12 V</td></tr></table>`,
       q:"Berapakah arus utama (I_total) yang masuk ke percabangan A dan B tersebut?",
       opts:["2 A","3 A","5 A","10 A"], ans:2,
-      remed:"I_A = 12/4 = 3 A, I_B = 12/6 = 2 A. Menurut Kirchhoff I, I_total = 3 + 2 = 5 A." },
+      audioCorrect:"Arus cabang A adalah dua belas dibagi empat sama dengan tiga Ampere, dan cabang B adalah dua belas dibagi enam sama dengan dua Ampere. Menurut Hukum Satu Kirchhoff, arus totalnya adalah tiga ditambah dua sama dengan lima Ampere.",
+      audioWrong:"Coba kerjakan dalam dua langkah. Pertama, hitung arus di cabang A dan cabang B secara terpisah menggunakan Hukum Ohm. Kedua, gabungkan kedua arus cabang tersebut sesuai Hukum Satu Kirchhoff untuk memperoleh arus utama." },
     { type:"pg", stimType:"Cerita", stim:"Di titik simpul Q, arus masuk terdiri dari I1 = 4 A dan I2 = 3 A. Arus keluar terdiri dari I3 = 2 A dan I4.",
       q:"Berapakah besar arus I4 agar memenuhi Hukum I Kirchhoff?",
       opts:["5 A","6 A","9 A","1 A"], ans:0,
-      remed:"I1 + I2 = I3 + I4 → 4 + 3 = 2 + I4 → I4 = 5 A." },
+      audioCorrect:"Total arus masuk adalah empat ditambah tiga sama dengan tujuh Ampere. Karena arus keluar yang sudah diketahui adalah dua Ampere, maka I empat adalah tujuh dikurangi dua yaitu lima Ampere.",
+      audioWrong:"Periksa kembali mana arus yang masuk dan mana yang keluar titik simpul. Jumlah seluruh arus masuk harus persis sama dengan jumlah seluruh arus keluar. Pastikan kamu tidak salah menjumlahkan arus masuk dengan arus keluar." },
     { type:"pgk", stimType:"Cerita", stim:"Arus 6 A masuk ke dua cabang paralel: Cabang 1 memiliki hambatan 2 Ω dan Cabang 2 memiliki hambatan 4 Ω.",
       q:"Pilih DUA pernyataan yang BENAR!",
       opts:["Arus di Cabang 1 lebih besar daripada Cabang 2","Jumlah arus Cabang 1 + Cabang 2 tetap 6 A","Arus di kedua cabang sama-sama 3 A","Arus di Cabang 2 lebih besar karena hambatannya lebih besar"], ans:[0,1],
-      remed:"Arus terbagi berbanding terbalik dengan hambatan (Cabang 1 = 4 A, Cabang 2 = 2 A), dan jumlahnya tetap 6 A." },
+      audioCorrect:"Arus listrik lebih mudah melewati jalur yang hambatannya lebih kecil sehingga Cabang satu mendapat arus lebih besar daripada Cabang dua, dan jumlah keduanya tetap enam Ampere sesuai Hukum Satu Kirchhoff.",
+      audioWrong:"Ada miskonsepsi dalam pilihanmu. Ingat bahwa arus hanya terbagi sama rata jika hambatan tiap cabang sama besar. Jika hambatannya berbeda, jalur dengan hambatan kecil akan dilewati arus lebih besar, dan totalnya tetap sama dengan arus masuk." },
     { type:"pgk", stimType:"Cerita", stim:"Analisis prinsip dasar Hukum I Kirchhoff.",
       q:"Pilih DUA konsep fisika yang mendasari Hukum I Kirchhoff!",
       opts:["Hukum Kekekalan Muatan Listrik","Tidak ada muatan yang menumpuk atau hilang di titik cabang","Hambatan selalu nol di percabangan","Tegangan selalu nol di percabangan"], ans:[0,1],
-      remed:"Hukum I Kirchhoff adalah konsekuensi langsung dari kekekalan muatan listrik di titik simpul." },
+      audioCorrect:"Hukum Satu Kirchhoff merupakan perwujudan Hukum Kekekalan Muatan Listrik, yang artinya tidak ada muatan yang menumpuk, hilang, atau tercipta di titik percabangan.",
+      audioWrong:"Pilihanmu belum tepat seluruhnya. Pikirkan mengapa total arus yang masuk harus selalu sama dengan total arus yang keluar: ini berkaitan langsung dengan kekekalan jumlah elektron atau muatan listrik di titik simpul." },
     { type:"bs", stimType:"Cerita", stim:"Pada percabangan dua resistor yang berbeda nilainya, arus listrik selalu terbagi dua sama rata.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Salah",
-      remed:"SALAH. Arus terbagi sesuai perbandingan terbalik hambatannya; hambatan kecil mendapat arus lebih besar." },
+      audioCorrect:"Pernyataan ini salah. Jika hambatan pada cabang berbeda, arus akan terbagi berbanding terbalik dengan hambatannya; cabang berhambatan kecil akan dilewati arus lebih besar.",
+      audioWrong:"Hati-hati dengan miskonsepsi pembagian arus. Bayangkan aliran air pada dua pipa berbeda ukuran: apakah pipa yang sempit dan pipa yang lebar mengalirkan debit air yang sama besar? Tentu tidak." },
     { type:"bs", stimType:"Cerita", stim:"Total arus yang kembali ke kutub negatif baterai selalu sama dengan total arus yang keluar dari kutub positif baterai.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Benar",
-      remed:"BENAR. Sesuai Hukum I Kirchhoff dan kekekalan muatan, arus utama sebelum percabangan dan sesudah penggabungan kembali adalah sama." },
+      audioCorrect:"Pernyataan ini benar. Sesuai Hukum Satu Kirchhoff dan kekekalan muatan, arus yang sempat terpecah di cabang akan bergabung kembali sehingga arus total yang kembali ke baterai sama besar dengan arus yang keluar.",
+      audioWrong:"Ingat kembali prinsip kekekalan muatan listrik. Tidak ada arus yang hilang di sepanjang rangkaian, sehingga arus yang terbagi di percabangan akan menyatu lagi sebelum kembali ke sumber tegangan." },
     { type:"match", stimType:"Tabel", stim:"Hitung arus cabang keluar (I_keluar) jika arus masuk diketahui!",
       q:"Cocokkan kondisi percabangan dengan nilai x:",
       pairs:[{k:"Masuk 12 A → Keluar 5 A dan x", v:"7 A"},{k:"Masuk 4 A & 6 A → Keluar x", v:"10 A"},{k:"Masuk 9 A → Keluar 3 A, 2 A, dan x", v:"4 A"}],
-      remed:"12-5=7 A; 4+6=10 A; 9-(3+2)=4 A." },
+      audioCorrect:"Semua hitungan percabanganmu sudah tepat sesuai persamaan sigma I masuk sama dengan sigma I keluar.",
+      audioWrong:"Masih ada pasangan perhitungan Hukum Satu Kirchhoff yang keliru. Periksa kembali penjumlahan dan pengurangan antara arus masuk dan arus keluar pada setiap baris." },
     { type:"match", stimType:"Cerita", stim:"Cocokkan analogi pipa air dengan Hukum I Kirchhoff!",
       q:"Pasangkan konsep listrik dengan analoginya:",
       pairs:[{k:"Debit air masuk = debit air keluar", v:"Σ I_masuk = Σ I_keluar"},{k:"Pipa lebih sempit", v:"Cabang hambatan besar (arus kecil)"},{k:"Pipa lebih lebar", v:"Cabang hambatan kecil (arus besar)"}],
-      remed:"Analogi aliran air memudahkan visualisasi pembagian arus di percabangan." },
+      audioCorrect:"Analogi yang kamu pasangkan sudah benar. Pipa sempit analog dengan hambatan besar sehingga arusnya kecil, sedangkan pipa lebar analog dengan hambatan kecil sehingga arusnya besar.",
+      audioWrong:"Masih ada pasangan analogi pipa air yang tertukar. Bayangkan kesulitan air mengalir: pipa sempit lebih sulit dilalui air sehingga hambatannya besar, sementara pipa lebar lebih mudah dilalui air." },
     { type:"phet", stimType:"Simulasi PhET", stim:"Di simulator PhET, kamu memasang amperemeter di jalur utama (terbaca 1,8 A) dan di cabang 1 (terbaca 0,9 A). Rangkaian memiliki 2 cabang lampu identik.",
       q:"Berapakah angka yang terbaca jika kamu memasang amperemeter di cabang 2?",
       opts:["0,9 A","1,8 A","2,7 A","0 A"], ans:0,
-      remed:"I_cabang2 = I_utama - I_cabang1 = 1,8 - 0,9 = 0,9 A." }
+      audioCorrect:"Karena arus utama sebesar satu koma delapan Ampere terbagi ke dua cabang dan cabang pertama sebesar nol koma sembilan Ampere, maka cabang kedua terbaca satu koma delapan dikurangi nol koma sembilan yaitu nol koma sembilan Ampere.",
+      audioWrong:"Coba terapkan Hukum Satu Kirchhoff pada hasil bacaan amperemeter di PhET. Arus jalur utama adalah jumlah dari cabang satu dan cabang dua. Kurangkan arus cabang satu dari arus jalur utama." }
   ],
   5: [
     { type:"pg", stimType:"Tabel", stim:`<table><tr><th>Alat</th><th>Jumlah</th><th>Daya</th><th>Waktu/hari</th></tr><tr><td>Lampu LED</td><td>5</td><td>10 W</td><td>10 jam</td></tr><tr><td>Kipas Angin</td><td>2</td><td>50 W</td><td>5 jam</td></tr></table>`,
       q:"Total energi listrik yang dipakai kedua jenis alat tersebut dalam SEHARI adalah...",
       opts:["0,5 kWh","1,0 kWh","1,5 kWh","10 kWh"], ans:1,
-      remed:"Lampu = 5×10×10 = 500 Wh. Kipas = 2×50×5 = 500 Wh. Total = 1000 Wh = 1,0 kWh." },
+      audioCorrect:"Energi lampu adalah lima kali sepuluh Watt kali sepuluh jam sama dengan lima ratus Watt jam. Energi kipas adalah dua kali lima puluh Watt kali lima jam sama dengan lima ratus Watt jam. Totalnya seribu Watt jam atau satu koma nol kilowatt jam.",
+      audioWrong:"Perhitungan energimu belum tepat. Pastikan kamu mengalikan jumlah alat, daya, dan lama pemakaian untuk setiap jenis alat, lalu jumlahkan keduanya, dan jangan lupa ubah satuan Watt jam menjadi kilowatt jam dengan membaginya seribu." },
     { type:"pg", stimType:"Cerita", stim:"Berdasarkan soal sebelumnya (pemakaian 1,0 kWh/hari), jika tarif listrik Rp 1.500/kWh selama 30 hari, berapa total biaya listriknya?",
       q:"Besar biaya listrik selama 30 hari adalah...",
       opts:["Rp 15.000","Rp 30.000","Rp 45.000","Rp 450.000"], ans:2,
-      remed:"Energi 30 hari = 1,0 × 30 = 30 kWh. Biaya = 30 × Rp 1.500 = Rp 45.000." },
+      audioCorrect:"Energi selama tiga puluh hari adalah satu koma nol dikali tiga puluh sama dengan tiga puluh kilowatt jam. Dikalikan tarif seribu lima ratus rupiah per kilowatt jam menghasilkan empat puluh lima ribu rupiah.",
+      audioWrong:"Periksa kembali langkah perhitungan tagihan bulananmu. Kalikan dulu pemakaian energi per hari dengan tiga puluh hari, baru kalikan hasilnya dengan tarif per kilowatt jam. Hati-hati terhadap jumlah angka nolnya." },
     { type:"pg", stimType:"Cerita", stim:"Sebuah pemanas air listrik bekerja pada tegangan 220 V dan mengalirkan arus 2 A.",
       q:"Berapa daya listrik pemanas air tersebut?",
       opts:["110 Watt","222 Watt","440 Watt","880 Watt"], ans:2,
-      remed:"P = V × I = 220 V × 2 A = 440 Watt." },
+      audioCorrect:"Daya listrik dihitung dengan rumus P sama dengan V dikali I, yaitu dua ratus dua puluh Volt dikali dua Ampere sama dengan empat ratus empat puluh Watt.",
+      audioWrong:"Kemungkinan kamu salah memilih operasi hitung antara tegangan dan kuat arus. Ingat rumus dasar daya listrik adalah hasil kali tegangan dengan kuat arus listrik." },
     { type:"pgk", stimType:"Cerita", stim:"MTsN 1 Boalemo ingin menghemat tagihan listrik bulanan tanpa mengurangi kenyamanan belajar.",
       q:"Pilih DUA langkah strategis yang paling efektif secara fisika!",
       opts:["Mengganti lampu pijar 40 W dengan lampu LED 10 W yang sama terangnya","Mematikan kipas & proyektor saat jam istirahat dan pulang sekolah","Menyalakan semua lampu siang hari","Memakai kabel yang sangat tipis"], ans:[0,1],
-      remed:"Karena W = P × t, penghematan dilakukan dengan menurunkan daya (P) menggunakan LED dan mengurangi waktu nyala (t)." },
+      audioCorrect:"Karena energi listrik adalah daya dikali waktu, cara paling efektif menghemat biaya adalah menurunkan daya alat menggunakan lampu LED serta mengurangi waktu nyala alat saat tidak digunakan.",
+      audioWrong:"Pilihanmu belum tepat seluruhnya. Ingat rumus energi listrik sama dengan daya dikali waktu. Langkah penghematan harus mampu memperkecil nilai daya alat atau memperpendek lama waktu pemakaiannya." },
     { type:"pgk", stimType:"Tabel", stim:"Analisis persamaan daya listrik: P = V·I, P = I²·R, P = V²/R.",
       q:"Pilih DUA pernyataan yang BENAR!",
       opts:["1 kWh setara dengan 1.000 Wh atau 3.600.000 Joule","Satuan SI untuk daya listrik adalah Watt (Joule/sekon)","kWh adalah satuan untuk kuat arus listrik","Menyalakan alat 100 W selama 10 jam memakai energi 10 kWh"], ans:[0,1],
-      remed:"1 kWh = 1000 Wh = 3,6×10⁶ J. 100 W × 10 jam = 1000 Wh = 1 kWh (bukan 10 kWh)." },
+      audioCorrect:"Satu kilowatt jam memang setara dengan seribu Watt jam atau tiga koma enam juta Joule, dan satuan standar internasional untuk daya listrik adalah Watt atau Joule per sekon.",
+      audioWrong:"Masih ada pernyataan keliru yang kamu pilih. Hati-hati saat mengonversi Watt jam ke kilowatt jam, dan bedakan satuan untuk daya listrik, kuat arus, serta energi listrik." },
     { type:"bs", stimType:"Cerita", stim:"Satuan kWh (kilowatt-hour) pada meteran PLN mengukur besarnya ENERGI listrik, bukan daya listrik.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Benar",
-      remed:"BENAR. kW adalah daya, hour (jam) adalah waktu; hasil kalinya (P × t) adalah energi listrik." },
+      audioCorrect:"Pernyataan ini benar. Kilowatt adalah satuan daya dan jam adalah satuan waktu, sehingga hasil kali keduanya yaitu kilowatt jam merupakan satuan energi listrik.",
+      audioWrong:"Perhatikan satuan yang tertulis: kilowatt dikali jam. Dalam fisika, daya dikali waktu menghasilkan besaran apa? Coba bedakan kembali antara daya listrik dan energi listrik." },
     { type:"bs", stimType:"Cerita", stim:"Sebuah AC 500 W yang menyala 2 jam memakai energi lebih kecil daripada lampu LED 10 W yang menyala 10 jam.",
       q:"Tentukan kebenaran pernyataan tersebut!", ans:"Salah",
-      remed:"SALAH. AC = 500×2 = 1.000 Wh (1 kWh), sedangkan LED = 10×10 = 100 Wh (0,1 kWh). AC memakai 10× lebih besar." },
+      audioCorrect:"Pernyataan ini salah. Energi AC adalah lima ratus kali dua sama dengan seribu Watt jam, sedangkan lampu LED hanya sepuluh kali sepuluh sama dengan seratus Watt jam, jadi AC memakai energi sepuluh kali lebih besar.",
+      audioWrong:"Jangan hanya melihat lama waktu menyalanya saja! Hitung hasil kali daya dengan waktu untuk masing-masing alat, lalu bandingkan kedua hasil energi tersebut." },
     { type:"match", stimType:"Tabel", stim:"Hitung energi dalam satuan kWh!",
       q:"Pasangkan pemakaian alat dengan energi listriknya:",
       pairs:[{k:"TV 100 W selama 5 jam", v:"0,5 kWh"},{k:"Setrika 400 W selama 2,5 jam", v:"1,0 kWh"},{k:"Kulkas 100 W selama 20 jam", v:"2,0 kWh"}],
-      remed:"500 Wh=0,5 kWh; 1000 Wh=1,0 kWh; 2000 Wh=2,0 kWh." },
+      audioCorrect:"Seluruh perhitungan konversi energi ke kilowatt jam sudah benar. Kalikan daya dengan jam, lalu bagi seribu.",
+      audioWrong:"Masih ada pasangan energi kilowatt jam yang keliru. Kalikan daya dalam Watt dengan lama waktu dalam jam untuk tiap alat, lalu bagi hasilnya dengan seribu." },
     { type:"match", stimType:"Cerita", stim:"Cocokkan perubahan energi pada peralatan listrik rumah tangga!",
       q:"Pasangkan alat dengan perubahan energinya:",
       pairs:[{k:"Setrika Listrik", v:"Listrik → Kalor (Panas)"},{k:"Kipas Angin", v:"Listrik → Gerak (Kinetik)"},{k:"Lampu LED", v:"Listrik → Cahaya"}],
-      remed:"Alat listrik mengonversi energi listrik menjadi kalor, gerak, atau cahaya." },
+      audioCorrect:"Tepat sekali. Setrika mengubah energi listrik menjadi panas, kipas angin menjadi gerak, dan lampu LED menjadi cahaya.",
+      audioWrong:"Ada pasangan perubahan energi yang tertukar. Amati manfaat utama yang dihasilkan oleh masing-masing peralatan rumah tangga tersebut saat dinyalakan." },
     { type:"phet", stimType:"Simulasi PhET", stim:"Di simulator PhET, kamu memasang baterai 12 V pada sebuah lampu 6 Ω.",
       q:"Berapakah daya listrik yang diserap lampu tersebut?",
       opts:["2 Watt","12 Watt","24 Watt","72 Watt"], ans:2,
-      remed:"I = V/R = 12/6 = 2 A. Maka P = V × I = 12 × 2 = 24 Watt (atau P = V²/R = 144/6 = 24 W)." }
+      audioCorrect:"Kuat arus yang mengalir adalah dua belas dibagi enam sama dengan dua Ampere. Maka daya listriknya adalah dua belas Volt dikali dua Ampere sama dengan dua puluh empat Watt.",
+      audioWrong:"Perhitungan dayamu belum tepat. Cari terlebih dahulu kuat arus yang mengalir menggunakan Hukum Ohm, lalu kalikan tegangan baterai dengan kuat arus yang baru kamu temukan. Atau gunakan rumus tegangan kuadrat dibagi hambatan." }
   ]
 };
 
@@ -840,6 +1022,7 @@ function persistProg() { localStorage.setItem(LOCAL_PROGRESS_KEY, JSON.stringify
 // 5. ROUTER & RENDERER UTAMA
 // ============================================================================
 function goHome() {
+  stopSpeech();
   playTone("click");
   if (!state.user) { state.view = "landing"; }
   else if (state.user.role === "Siswa") { state.view = "siswa_home"; }
@@ -848,6 +1031,7 @@ function goHome() {
 }
 
 function logout() {
+  stopSpeech();
   playTone("click");
   state.user = null;
   state.view = "landing";
@@ -881,18 +1065,18 @@ function renderLanding() {
     <section class="hero">
       <div class="hero-pill">⚡ Media Pembelajaran Interaktif • Kelas IX MTs. Negeri 1 Boalemo</div>
       <h1>Gamified Physical Simulation (GPS) Listrik Dinamis</h1>
-      <p>Belajar Listrik Dinamis layaknya petualangan RPG! Dilengkapi simulasi PhET real-time, <i>Diagnostic Scaffolding</i> otomatis pencegah miskonsepsi, serta sinkronisasi nilai langsung ke Database Guru.</p>
+      <p>Belajar Listrik Dinamis layaknya petualangan RPG! Dilengkapi simulasi PhET real-time, <i>Diagnostic Scaffolding</i> otomatis pencegah miskonsepsi, review audio interaktif per soal, serta sinkronisasi nilai langsung ke Database Guru.</p>
       <div class="role-grid">
         <div class="role-card" onclick="playTone('click'); state.view='login_siswa'; render();">
           <div class="role-icon siswa">🎓</div>
           <h2 style="margin-bottom:6px;">Role Siswa</h2>
-          <p style="font-size:0.86rem;color:var(--muted);margin-bottom:16px;">Masuk untuk mengerjakan Pretest Four-Tier, menyelesaikan 5 Misi Kelistrikan, dan mengirim Refleksi.</p>
+          <p style="font-size:0.86rem;color:var(--muted);margin-bottom:16px;">Masuk untuk mengerjakan Pretest Four-Tier, menyelesaikan 5 Misi Kelistrikan, mendengarkan Audio Review, dan mengirim Refleksi.</p>
           <span class="btn btn-primary" style="width:100%;">Masuk sebagai Siswa →</span>
         </div>
         <div class="role-card guru" onclick="playTone('click'); state.view='login_guru'; render();">
           <div class="role-icon guru">👩‍🏫</div>
           <h2 style="margin-bottom:6px;">Role Guru</h2>
-          <p style="font-size:0.86rem;color:var(--muted);margin-bottom:16px;">Kelola konten 5 Misi, Bank Soal 50 HOTS, pantau hasil Pretest/Post Test & Refleksi siswa secara real-time.</p>
+          <p style="font-size:0.86rem;color:var(--muted);margin-bottom:16px;">Kelola konten 5 Misi, pantau hasil Pretest/Post Test & Refleksi siswa secara real-time dari Google Sheets.</p>
           <span class="btn btn-amber" style="width:100%;">Masuk sebagai Guru →</span>
         </div>
       </div>
@@ -1027,7 +1211,7 @@ function renderSiswaHome() {
   for (let i = 1; i <= 5; i++) if ((prog.scores[i] || 0) >= PASSING_GRADE) completed++;
   const pct = Math.round((completed / 5) * 100);
 
-  let cardsHtml = content.missions.map((m, idx) => {
+  let cardsHtml = content.missions.map((m) => {
     const score = prog.scores[m.id] || 0;
     const isDone = score >= PASSING_GRADE;
     const prevDone = m.id === 1 || (prog.scores[m.id - 1] || 0) >= PASSING_GRADE;
@@ -1054,10 +1238,10 @@ function renderSiswaHome() {
           <p style="font-size:0.86rem;color:var(--muted);">Selesaikan 5 Misi secara berurutan dengan nilai Post Test minimal <b>90</b> untuk membuka misi berikutnya.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-violet btn-sm" onclick="state.pretestAnswers={};state.view='siswa_pretest';render();">
+          <button class="btn btn-violet btn-sm" onclick="stopSpeech();state.pretestAnswers={};state.view='siswa_pretest';render();">
             🧪 ${prog.pretestDone ? "Ulangi Pretest Four-Tier" : "Mulai Pretest Four-Tier"}
           </button>
-          <button class="btn btn-emerald btn-sm" onclick="state.view='siswa_refleksi';render();">
+          <button class="btn btn-emerald btn-sm" onclick="stopSpeech();state.view='siswa_refleksi';render();">
             💬 Refleksi Pembelajaran
           </button>
         </div>
@@ -1076,6 +1260,7 @@ function renderSiswaHome() {
 }
 
 function openMission(id) {
+  stopSpeech();
   const prog = getUserProg(state.user.username);
   if (id > 1 && (prog.scores[id - 1] || 0) < PASSING_GRADE) {
     playTone("alarm");
@@ -1088,6 +1273,7 @@ function openMission(id) {
   state.postTestIdx = 0;
   state.postTestAnswers = {};
   state.postTestSubmitted = false;
+  state.reviewIdx = 0;
   state.view = "siswa_mission";
   render();
 }
@@ -1169,7 +1355,7 @@ async function submitPretest() {
   const maxVal = Math.max(pk, ts, m, tpk);
   const dominan = maxVal===pk ? "Paham Konsep" : (maxVal===m ? "Miskonsepsi" : (maxVal===ts ? "Tahu Sebagian" : "Tidak Paham Konsep"));
 
-  const res = await apiPost({
+  await apiPost({
     action: "savePretest",
     username: state.user.username, nama: state.user.nama, kelas: state.user.kelas,
     pk, ts, m, tpk, persen, dominan
@@ -1214,10 +1400,10 @@ function renderSiswaMission() {
           <span class="m-badge open">${m.icon} Misi ${m.id} dari 5</span>
           <h2 style="margin-top:4px;">${m.title}</h2>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="state.view='siswa_home';render();">← Peta Misi</button>
+        <button class="btn btn-ghost btn-sm" onclick="stopSpeech();state.view='siswa_home';render();">← Peta Misi</button>
       </div>
       <div class="tabs">
-        ${stepTabs.map(t => `<button class="tab-btn ${state.activeStep===t.id?'active':''}" onclick="playTone('click');state.activeStep=${t.id};render();">${t.label}</button>`).join("")}
+        ${stepTabs.map(t => `<button class="tab-btn ${state.activeStep===t.id?'active':''}" onclick="stopSpeech();playTone('click');state.activeStep=${t.id};render();">${t.label}</button>`).join("")}
       </div>
       ${body}
     </div>
@@ -1276,36 +1462,168 @@ function renderStepContoh(m) {
   `;
 }
 
+// Helper deterministik mengacak pilihan dropdown soal menjodohkan
+function getShuffledChoices(pairs) {
+  const arr = pairs.map(p => p.v);
+  if (arr.length === 3) return [arr[1], arr[2], arr[0]];
+  return arr.reverse();
+}
+
+// --- POST TEST & METODE REVIEW AUDIO PER SOAL ---
 function renderStepPostTest(m) {
   const qs = getContent().posttests[m.id];
+
+  // MODE REVIEW PENUH + AUDIO SETELAH SUBMIT
   if (state.postTestSubmitted) {
-    let correct = 0;
-    const reviewHtml = qs.map((q, idx) => {
-      const ok = gradeQuestion(q, state.postTestAnswers[idx]);
-      if (ok) correct++;
-      return `
-        <div class="${ok ? 'box-success' : 'box-danger'}" style="font-size:0.86rem;">
-          <b>Soal ${idx+1} (${q.type.toUpperCase()}): ${ok ? "✓ BENAR" : "✕ PERLU REMEDIASI"}</b><br>
-          <span>${q.remed}</span>
+    let correctCount = 0;
+    const statusList = qs.map((q, i) => {
+      const ok = gradeQuestion(q, state.postTestAnswers[i]);
+      if (ok) correctCount++;
+      return ok;
+    });
+    const score = correctCount * 10;
+    const passed = score >= PASSING_GRADE;
+
+    const rIdx = state.reviewIdx;
+    const rq = qs[rIdx];
+    const rOk = statusList[rIdx];
+    const userAns = state.postTestAnswers[rIdx];
+
+    const reviewPills = qs.map((_, i) => {
+      const ok = statusList[i];
+      return `<button class="q-pill ${ok ? 'rev-correct' : 'rev-wrong'} ${i===rIdx ? 'active' : ''}" onclick="goReviewQuestion(${i})" title="Soal ${i+1}: ${ok?'Tepat':'Belum Tepat'}">${i+1}</button>`;
+    }).join("");
+
+    // Render tampilan soal penuh + jawaban siswa TANPA membocorkan kunci jawaban bila salah
+    let fullOptionsHtml = "";
+    if (rq.type === "pg" || rq.type === "phet") {
+      fullOptionsHtml = rq.opts.map((o, i) => {
+        const chosen = userAns === i;
+        const cls = chosen ? (rOk ? "user-right" : "user-wrong") : "";
+        const tag = chosen ? `<span class="m-badge ${rOk?'done':'wrong'}" style="margin-left:auto;">${rOk ? '✓ Jawaban Kamu' : '✕ Jawaban Kamu'}</span>` : "";
+        return `
+          <div class="opt-item review-static ${cls}">
+            <span style="font-weight:700;">${String.fromCharCode(65+i)}.</span>
+            <span style="flex:1;">${o}</span>
+            ${tag}
+          </div>
+        `;
+      }).join("");
+      if (userAns === undefined || userAns === null) {
+        fullOptionsHtml += `<div class="box-danger" style="font-size:0.84rem;">Kamu belum memilih jawaban pada soal ini.</div>`;
+      }
+    } else if (rq.type === "pgk") {
+      const arr = Array.isArray(userAns) ? userAns : [];
+      fullOptionsHtml = rq.opts.map((o, i) => {
+        const chosen = arr.includes(i);
+        const cls = chosen ? (rOk ? "user-right" : "user-wrong") : "";
+        const tag = chosen ? `<span class="m-badge ${rOk?'done':'wrong'}" style="margin-left:auto;">Dipilih</span>` : "";
+        return `
+          <div class="opt-item review-static ${cls}">
+            <input type="checkbox" disabled ${chosen?'checked':''}>
+            <span style="flex:1;">${String.fromCharCode(65+i)}. ${o}</span>
+            ${tag}
+          </div>
+        `;
+      }).join("");
+      if (arr.length === 0) {
+        fullOptionsHtml += `<div class="box-danger" style="font-size:0.84rem;">Kamu belum memilih opsi pada soal ini.</div>`;
+      }
+    } else if (rq.type === "bs") {
+      fullOptionsHtml = `
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+          ${["Benar", "Salah"].map(val => {
+            const chosen = userAns === val;
+            const cls = chosen ? (rOk ? "btn-emerald" : "btn-rose") : "btn-ghost";
+            return `<span class="btn btn-sm ${cls}" style="cursor:default;">${val === "Benar" ? "✓ BENAR" : "✕ SALAH"} ${chosen ? "(Jawaban Kamu)" : ""}</span>`;
+          }).join("")}
         </div>
       `;
-    }).join("");
-    const score = correct * 10;
-    const passed = score >= PASSING_GRADE;
+    } else if (rq.type === "match") {
+      const mapObj = userAns || {};
+      fullOptionsHtml = rq.pairs.map((p, pi) => {
+        const chosenVal = mapObj[pi] || "(Belum dipilih)";
+        return `
+          <div class="opt-item review-static ${rOk ? 'user-right' : 'user-wrong'}" style="justify-content:space-between;align-items:center;">
+            <span style="font-weight:600;">${p.k}</span>
+            <span style="font-weight:700;color:${rOk ? '#6ee7b7' : '#fda4af'};">→ ${chosenVal}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
     return `
-      <div class="${passed ? 'box-success' : 'box-danger'}" style="text-align:center;padding:22px;">
-        <h2 style="font-size:2rem;">Skor Kamu: ${score} / 100</h2>
-        <p style="margin-top:6px;">${passed ? "🎉 LUAR BIASA! Kamu mencapai Passing Grade (≥ 90). Misi berikutnya telah TERBUKA dan nilai sudah terkirim ke Spreadsheet Guru!" : "⚠️ Nilai belum mencapai Passing Grade (90). Pelajari Diagnostic Scaffolding di bawah, lalu coba lagi!"}</p>
+      <div class="${passed ? 'box-success' : 'box-danger'}" style="text-align:center;padding:20px;">
+        <h2 style="font-size:1.95rem;">Skor Post Test Misi ${m.id}: ${score} / 100</h2>
+        <p style="margin-top:6px;font-size:0.9rem;">
+          ${passed
+            ? `🎉 LUAR BIASA! Kamu benar ${correctCount} dari 10 soal (Passing Grade ≥ 90 tercapai). Misi berikutnya sudah TERBUKA dan nilai tersimpan di Spreadsheet Guru!`
+            : `⚠️ Kamu benar ${correctCount} dari 10 soal (Passing Grade 90 belum tercapai). Dengarkan <b>Audio Review</b> untuk setiap soal di bawah ini, pahami kesalahannya, lalu coba lagi!`}
+        </p>
         <div style="margin-top:14px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-          <button class="btn btn-ghost" onclick="state.postTestSubmitted=false;state.postTestAnswers={};state.postTestIdx=0;render();">Coba Lagi</button>
-          <button class="btn btn-primary" onclick="state.view='siswa_home';render();">Kembali ke Peta Misi</button>
+          <button class="btn btn-amber btn-sm" onclick="speakReviewQuestion(0, true); state.reviewIdx=0; render(); setTimeout(()=>speakReviewQuestion(0,true),150);">▶ Putar Semua Review Audio (Soal 1–10)</button>
+          <button class="btn btn-ghost btn-sm" onclick="stopSpeech();state.postTestSubmitted=false;state.postTestAnswers={};state.postTestIdx=0;render();">🔄 Ulangi Post Test</button>
+          <button class="btn btn-primary btn-sm" onclick="stopSpeech();state.view='siswa_home';render();">🗺️ Kembali ke Peta Misi</button>
         </div>
       </div>
-      <h3 class="mt-3 mb-2">🔍 Diagnostic Scaffolding Feedback (Pembahasan 10 Soal)</h3>
-      ${reviewHtml}
+
+      <div style="margin-top:20px;">
+        <div class="flex-between mb-2">
+          <h3>🎧 Review Soal Penuh & Penjelasan Audio (Soal 1–10)</h3>
+          <div style="font-size:0.78rem;color:var(--muted);">
+            <span style="color:#6ee7b7;font-weight:700;">■ Hijau: Tepat (${correctCount})</span> &nbsp;|&nbsp;
+            <span style="color:#fda4af;font-weight:700;">■ Merah: Belum Tepat (${10 - correctCount})</span>
+          </div>
+        </div>
+        <div class="pill-nav">${reviewPills}</div>
+
+        <div class="card" style="background:rgba(10,16,32,0.88);border-color:${rOk ? 'rgba(16,185,129,0.5)' : 'rgba(244,63,94,0.5)'};">
+          <div class="flex-between mb-2">
+            <span class="m-badge open">Review Soal ${rIdx + 1} / 10 • ${rq.type.toUpperCase()} • Stimulus: ${rq.stimType}</span>
+            <span class="m-badge ${rOk ? 'done' : 'wrong'}">${rOk ? '✓ Jawaban Anda Tepat' : '✕ Jawaban Anda Salah'}</span>
+          </div>
+
+          <div class="stimulus-box">${rq.stim}</div>
+          <p style="font-weight:700;font-size:1rem;margin:12px 0;">${rq.q}</p>
+          ${fullOptionsHtml}
+
+          <div class="audio-review-box ${rOk ? 'right-theme' : 'wrong-theme'}">
+            <div class="flex-between">
+              <div style="display:flex;align-items:center;">
+                <div class="wave-bars ${state.isSpeaking ? 'playing' : ''}" id="audioWave">
+                  <span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div>
+                  <div style="font-weight:800;font-size:0.95rem;color:${rOk ? '#6ee7b7' : '#fda4af'};">
+                    ${rOk ? '🔊 Review Audio — Selamat, Jawaban Anda Tepat!' : '🔊 Review Audio — Maaf, Jawaban Anda Salah'}
+                  </div>
+                  <div id="audioStatusLabel" style="font-size:0.8rem;color:#cbd5e1;margin-top:2px;">
+                    🎧 Tekan "Putar Audio Review" untuk mendengarkan penjelasan Soal ${rIdx + 1}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn ${rOk ? 'btn-emerald' : 'btn-rose'} btn-sm" onclick="speakReviewQuestion(${rIdx}, false)">🔊 Putar Audio Review</button>
+                <button class="btn btn-ghost btn-sm" onclick="stopSpeech()">⏹️ Stop</button>
+              </div>
+            </div>
+            <p style="font-size:0.78rem;color:var(--muted);margin-top:10px;">
+              ${rOk
+                ? '💡 Dengarkan penjelasan audio untuk memperkuat pemahaman konsep fisikamu.'
+                : '💡 Penjelasan audio akan menguraikan letak kekeliruan konsep tanpa membocorkan kunci jawaban agar kamu bisa menemukan jawaban tepatnya sendiri.'}
+            </p>
+          </div>
+
+          <div class="flex-between mt-3">
+            <button class="btn btn-ghost btn-sm" ${rIdx === 0 ? 'disabled' : ''} onclick="goReviewQuestion(${rIdx - 1})">← Review Soal Sebelumnya</button>
+            <button class="btn btn-primary btn-sm" ${rIdx === 9 ? 'disabled' : ''} onclick="goReviewQuestion(${rIdx + 1})">Review Soal Berikutnya →</button>
+          </div>
+        </div>
+      </div>
     `;
   }
 
+  // MODE MENGERJAKAN POST TEST
   const idx = state.postTestIdx;
   const q = qs[idx];
   const ans = state.postTestAnswers[idx];
@@ -1339,7 +1657,7 @@ function renderStepPostTest(m) {
     `;
   } else if (q.type === "match") {
     const mapObj = ans || {};
-    const choices = q.pairs.map(p => p.v);
+    const choices = getShuffledChoices(q.pairs);
     inputHtml = q.pairs.map((p, pi) => `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;margin-bottom:8px;background:rgba(15,23,42,0.6);padding:10px;border-radius:10px;">
         <div style="font-weight:600;font-size:0.88rem;">${p.k}</div>
@@ -1364,9 +1682,18 @@ function renderStepPostTest(m) {
       <button class="btn btn-ghost btn-sm" ${idx===0?'disabled':''} onclick="state.postTestIdx--;render();">← Sebelumnya</button>
       ${idx < 9
         ? `<button class="btn btn-primary btn-sm" onclick="state.postTestIdx++;render();">Selanjutnya →</button>`
-        : `<button class="btn btn-emerald" onclick="submitPostTest()">Selesai & Kirim Nilai ✓</button>`}
+        : `<button class="btn btn-emerald" onclick="submitPostTest()">Selesai, Kirim Nilai & Review Audio ✓</button>`}
     </div>
   `;
+}
+
+function goReviewQuestion(idx) {
+  stopSpeech();
+  state.reviewIdx = idx;
+  render();
+  if (state.soundOn) {
+    setTimeout(() => speakReviewQuestion(idx, false), 180);
+  }
 }
 
 function setPtAns(idx, val) { state.postTestAnswers[idx] = val; render(); }
@@ -1407,7 +1734,11 @@ async function submitPostTest() {
   persistProg();
   playTone(skor >= PASSING_GRADE ? "success" : "alarm");
   state.postTestSubmitted = true;
+  state.reviewIdx = 0;
   render();
+  if (state.soundOn) {
+    setTimeout(() => speakReviewQuestion(0, false), 650);
+  }
 }
 
 // --- ANIMASI & LAB DIAGNOSTIK INTERAKTIF PER MISI ---
@@ -1451,7 +1782,7 @@ function initMissionInteractive() {
       box.innerHTML = `
         <b>Simulasi Pembagian Arus Kirchhoff I (I_masuk = 10 A)</b>
         <div class="mt-2"><label style="font-size:0.82rem;">Atur Arus Cabang 1 (I1): <b id="kI1">4</b> A</label>
-        <input type="range" min="1" max="9" value="4" style="width:100%;" oninput="document.getElementById('kI1').textContent=this.value;document.getElementById('kI2').textContent=(10-this.value);"></div>
+        <input type="range" min="1" max="9" value="4" style="width:100%;" oninput="document.getElementById('kI1').textContent=this.value;document.getElementById('kOut1').textContent=this.value;document.getElementById('kI2').textContent=(10-this.value);"></div>
         <div class="box-info mt-2">I_masuk (10 A) = I1 (<b><span id="kOut1">4</span></b> A) + I2 (<b><span id="kI2">6</span></b> A) → Muatan selalu kekal!</div>
       `;
     } else {
@@ -1488,7 +1819,7 @@ function initMissionInteractive() {
     dbox.innerHTML = `
       <p style="font-weight:700;margin-bottom:10px;">${sc.q}</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        ${sc.opts.map((o, i) => `<button class="btn btn-ghost btn-sm" onclick="triggerDiag(${o.ok}, '${o.msg.replace(/'/g,"\\'")}')">${o.t}</button>`).join("")}
+        ${sc.opts.map((o) => `<button class="btn btn-ghost btn-sm" onclick="triggerDiag(${o.ok}, '${o.msg.replace(/'/g,"\\'")}')">${o.t}</button>`).join("")}
       </div>
       <div id="diagFeedback" class="mt-2"></div>
     `;
@@ -1580,7 +1911,7 @@ async function submitRefleksi(e) {
 }
 
 // ============================================================================
-// 8. ROLE GURU: 6 TAB (5 MISI + TAB 6 REFLEKSI, BANK SOAL & MONITORING LIVE)
+// 8. ROLE GURU: 6 TAB (5 MISI + TAB 6 REFLEKSI & MONITORING LIVE)
 // ============================================================================
 async function syncDashboard() {
   const res = await apiPost({ action: "getDashboard" }, "Menyinkronkan data dari Google Sheets...");
